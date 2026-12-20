@@ -64,20 +64,25 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           mkdir -p .review
-          gh api graphql -F owner="${GITHUB_REPOSITORY%/*}" -F repo="${GITHUB_REPOSITORY#*/}" -F pr="$PR" -f query='
-            query($owner:String!, $repo:String!, $pr:Int!) {
+          # --paginate follows $endCursor through every page of threads and
+          # prints one thread per line; jq then joins the lines into one array.
+          gh api graphql --paginate -F owner="${GITHUB_REPOSITORY%/*}" -F repo="${GITHUB_REPOSITORY#*/}" -F pr="$PR" -f query='
+            query($owner:String!, $repo:String!, $pr:Int!, $endCursor:String) {
               repository(owner:$owner, name:$repo) {
                 pullRequest(number:$pr) {
-                  reviewThreads(first:100) {
+                  reviewThreads(first:100, after:$endCursor) {
+                    pageInfo { hasNextPage endCursor }
                     nodes { isResolved path line originalLine
-                      comments(first:20) { nodes { body author { login } } } }
+                      comments(first:100) { nodes { body author { login } } } }
                   }
                 }
               }
-            }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[]
+            }' --jq '.data.repository.pullRequest.reviewThreads.nodes[]
                      | {path, line: (.line // .originalLine), resolved: .isResolved,
-                        comments: [.comments.nodes[] | {author: .author.login, body}]}]' \
-            > .review/prior-threads.json
+                        comments: [.comments.nodes[] | {author: .author.login, body}]}' \
+            > .review/prior-threads.jsonl
+          jq -s . .review/prior-threads.jsonl > .review/prior-threads.json
+          rm .review/prior-threads.jsonl
           threads=$(jq length .review/prior-threads.json)
           since=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" \
             --jq '.[] | select(.user.login == "github-actions[bot]") | .commit_id' | tail -n 1)
