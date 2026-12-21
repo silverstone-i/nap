@@ -24,10 +24,10 @@ document does not call for.
    for one usable piece.
 3. Finish a slice before starting the next. Finished means lint, tests, and
    build pass, and you have run its main user journey in the app.
-4. Build each slice on its own branch. When it is finished, push the branch,
-   open a pull request, and stop. Do not merge or deploy. Do not sign up for,
-   start, or upgrade any outside service that can cost money. Use free local
-   stand-ins, or ask me.
+4. Build each slice on its own branch. When it is finished, stop with the
+   changes uncommitted, so I can review them. Do not commit, push, open a pull
+   request, merge, or deploy. Do not sign up for, start, or upgrade any outside
+   service that can cost money. Use free local stand-ins, or ask me.
 5. Keep `docs/progress.md` current: slices done, checks run and their results,
    assumptions made, and what comes next. A new session must be able to continue
    from that file alone.
@@ -751,8 +751,9 @@ the reader does not need.
 | `docs/progress.md`             | Slices done, results, assumptions, and what is next                            |
 
 Write `architecture.md` and `conventions.md` in full at the start. Write each
-module or workflow document at the start of its slice, and correct it before the
-slice is finished.
+module or workflow document at the start of its slice, and stop for my approval
+before writing the slice's code. Correct the document before the slice is
+finished.
 
 ## Build order
 
