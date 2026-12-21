@@ -15,5 +15,6 @@ Entries accumulate under `## [Unreleased]`.
   license check, a commit hook that requires a `Signed-off-by` line, and
   continuous integration with a Claude Code review on each pull request.
 - Recorded the slice list and the next step in `docs/progress.md`, and the
-  rules every session follows in `CLAUDE.md`. A finished slice now stops with
-  its changes uncommitted for review.
+  rules every session follows in `CLAUDE.md`. A slice's page is written and
+  approved before its code, and a finished slice stops with its changes
+  uncommitted for review.

@@ -751,8 +751,9 @@ the reader does not need.
 | `docs/progress.md`             | Slices done, results, assumptions, and what is next                            |
 
 Write `architecture.md` and `conventions.md` in full at the start. Write each
-module or workflow document at the start of its slice, and correct it before the
-slice is finished.
+module or workflow document at the start of its slice, and stop for my approval
+before writing the slice's code. Correct the document before the slice is
+finished.
 
 ## Build order
 
