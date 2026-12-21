@@ -10,8 +10,8 @@ Follow docs/architecture.md and docs/conventions.md once they exist.
   session, propose a split instead.
 - Work on a new branch, never on `main`.
 - Before stopping:
-  - Run `npm run lint`, `npm run format:check`, `npm test`, and
-    `npm run licenses`.
+  - Run `npm run lint`, `npm run format:check`, `npm test`,
+    `npm run licenses`, and `npm run build` once that script exists.
   - Add an entry for the change under `## [Unreleased]` in CHANGELOG.md.
   - Update docs/progress.md: what was done, the checks run and their results,
     the assumptions made, and the new "Next".
