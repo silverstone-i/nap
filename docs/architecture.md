@@ -144,6 +144,9 @@ CREATE POLICY tenant_isolation ON parties
 - Only `platform/` sets it. Work for two tenants, such as provisioning, which
   writes the Napsoft client and the new tenant's rows, changes it inside one
   transaction.
+- A request reads its roles under the membership's tenant, then switches to
+  the target tenant for the handler. The two differ only for Napsoft staff
+  working in a customer's tenant, whose roles are Napsoft's.
 - RLS is not forced, so `nap_owner`, as the tables' owner, sees and changes
   every row. Only the migrate command uses it.
 
@@ -164,9 +167,10 @@ sequenceDiagram
   participant D as Database
   B->>A: Request with session cookie
   A->>D: Read session, membership, entitlements
-  A->>D: BEGIN and set nap.tenant_id
+  A->>D: BEGIN and set nap.tenant_id to the membership's tenant
   A->>D: Read roles
   A->>A: Check capability and scope
+  A->>D: Set nap.tenant_id to the target tenant
   A->>D: Read and write through models
   Note over D: The policy hides other tenants' rows
   Note over D: A trigger writes the event log
@@ -292,7 +296,9 @@ flowchart TD
   | `project`      | Each name one project          | Refused                           | Sees its own projects'       |
 
   A route of a `global` module declares `global`: its records belong to no
-  tenant, so the capability alone decides and no membership limit applies.
+  tenant, so its capability takes `NAP` as the tenant code and no membership
+  limit applies. A tenant's screens get reference data, such as countries,
+  through their own modules' routes, which may read any table.
   A route whose records name a project must declare `project`, so a
   project-limited membership never sees another project's records through a
   wider scope. A route may declare both `organization` and `project`. Both
