@@ -381,8 +381,9 @@ posted-record rule.
   table, so the API reads and writes only the current tenant's events.
 - The trigger function runs with the rights of `nap_owner`, the tables'
   owner, so the policy does not block its insert when no tenant is set, as at
-  sign-in. An event takes the tenant named on the changed row, or Napsoft's
-  tenant if the row names none.
+  sign-in. It sets its `search_path` to `pg_catalog, public`, so nothing
+  `nap_app` creates can shadow what it calls. An event takes the tenant named
+  on the changed row, or Napsoft's tenant if the row names none.
 - The actor, the request ID, and the support session, if any, come from
   transaction settings that `platform/` sets beside `nap.tenant_id`.
 - The support log is the events that carry a support session, shown with that
@@ -429,4 +430,5 @@ and the `Cookie` and `Authorization` headers.
 columns are named, not by a list someone must update.
 
 The event trigger and the log redaction use the same suffixes. A test fails if
-a column names a password, token, secret, or tax ID without one of them.
+a column's name ends in `password`, `token`, `secret`, or `tax_id`. A column
+about one, such as `token_expires_at`, passes.

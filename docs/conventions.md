@@ -54,7 +54,7 @@ module's `rules/` otherwise.
 
 - ★ `id` is a `uuid` with the default `uuidv7()`, which orders IDs by
   creation time.
-- Set `hasAuditFields: { enabled: true, userFields: { type: 'uuid' } }` on
+- Set `hasAuditFields`, as the [table template](#table-template) does, on
   every table, and `pg-schemata` adds the audit columns `created_at`,
   `updated_at`, `created_by`, and `updated_by`. The two actors are nullable
   `uuid` login IDs. Null means the system did it. They have no foreign key, so
@@ -323,7 +323,8 @@ beside `src/` that mirrors its paths, so the tests for
 `apps/api/tests/modules/business-directory/rules/party-addresses.test.js`. Tests for the
 repository's own scripts live in `scripts/tests/`.
 
-Vitest runs every file ending in `.test.js`. The browser journey runs under
+Vitest runs every file ending in `.test.js` in a workspace's `tests/`, and
+every file ending in `.test.mjs` in `scripts/tests/`. The browser journey runs under
 Playwright's own runner; its files live in `apps/web/tests/` and end in
 `.e2e.js`, so Vitest skips them.
 
