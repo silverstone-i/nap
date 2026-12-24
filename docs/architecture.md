@@ -62,8 +62,9 @@ is not a separate service.
 - **One origin.** The browser loads pages and calls `/api/...` on the same
   host and port. The session cookie is first-party, and the API sends no CORS
   headers. The origin check in [Authorization](#authorization) compares a
-  request's `Origin` with the one origin the environment configures, which is
-  the URL people type into the browser.
+  request's `Origin`, or its `Referer` when it has no `Origin`, with the one
+  origin the environment configures, which is the URL people type into the
+  browser. A request that changes data and has neither is refused.
 - **Shaped for screens.** A route returns what its screen shows in one
   response, such as a party with the names of its contacts and addresses, so
   the browser does not stitch together follow-up requests. No other client is
@@ -353,8 +354,10 @@ first slice:
 
 1. Grants `nap_app` the right to read and change rows, and nothing more. On
    `events` it grants only insert and select.
-2. Enables RLS, and creates the policy, on each table of a `tenant` module.
-3. Stops if a table of a `tenant` module has no `tenant_id`.
+2. Enables RLS, and creates the policy, on each tenant-owned table: every
+   table of a `tenant` module, and `platform/`'s `events` and idempotency key
+   tables.
+3. Stops if one of those tables has no `tenant_id`.
 4. Attaches the event log trigger; see [Event log](#event-log).
 5. Attaches the posted-record trigger to each table with a `posted_at`
    column; see [Posted records](#posted-records).
