@@ -413,10 +413,8 @@ Each request gets an ID, which appears in every log line for that request, in
 the events it causes, and in any error response. Logs drop sensitive fields,
 and the `Cookie` and `Authorization` headers.
 
-- A log line never includes a request or response body. The `events` rows for
-  the same request ID hold the data a write changed.
-- `NAP_LOG_BODIES=true` adds bodies in development and test. The API refuses
-  to start with it set when `NODE_ENV` is `production`.
+- A log line never includes a request or response body, in any environment.
+  The `events` rows for the same request ID hold the data a write changed.
 
 ### Sensitive fields
 
