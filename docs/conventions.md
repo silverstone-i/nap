@@ -210,7 +210,8 @@ export const routes = [
   also covers restore. A module names any other verb it needs, such as
   `post`, `approve`, or `reveal`.
 - Only a `GET` route may declare `read`.
-- `scope` is `tenant`, `organization`, `project`, or both of the last two;
+- `scope` is `global`, `tenant`, `organization`, `project`, or both of the
+  last two. A route of a `global` module declares `global`;
   see [Authorization](architecture.md#authorization).
 - A bulk action takes up to 100 records and is all-or-nothing. It returns
   each failed record with its reason.
@@ -284,7 +285,10 @@ create that moves money, such as a payment or a receipt, requires one. Updates n
 - The same key with the same body returns the first response and does nothing
   more.
 - The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
-- Keys are kept for 24 hours, in a `platform/` table.
+- A key is unique per tenant, login, and route, so the same key from another
+  caller or on another route is a different key.
+- Keys are kept for 24 hours, in a tenant-owned `platform/` table, so its rows
+  fall under the tenant policy.
 
 ## Interface
 

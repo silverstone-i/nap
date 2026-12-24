@@ -162,9 +162,10 @@ sequenceDiagram
   participant A as API
   participant D as Database
   B->>A: Request with session cookie
-  A->>D: Read session, membership, entitlements, roles
-  A->>A: Check capability and scope
+  A->>D: Read session, membership, entitlements
   A->>D: BEGIN and set nap.tenant_id
+  A->>D: Read roles
+  A->>A: Check capability and scope
   A->>D: Read and write through models
   Note over D: The policy hides other tenants' rows
   Note over D: A trigger writes the event log
@@ -284,10 +285,13 @@ flowchart TD
 
   | Scope          | The route's records            | A vendor's or client's membership | A project-limited membership |
   | -------------- | ------------------------------ | --------------------------------- | ---------------------------- |
+  | `global`       | Belong to no tenant            | Allowed                           | Allowed                      |
   | `tenant`       | Belong to the whole tenant     | Refused                           | Allowed                      |
   | `organization` | Each name one vendor or client | Sees its own organization's       | Allowed                      |
   | `project`      | Each name one project          | Refused                           | Sees its own projects'       |
 
+  A route of a `global` module declares `global`: its records belong to no
+  tenant, so the capability alone decides and no membership limit applies.
   A route whose records name a project must declare `project`, so a
   project-limited membership never sees another project's records through a
   wider scope. A route may declare both `organization` and `project`. Both
@@ -366,6 +370,10 @@ posted-record rule.
 - One trigger function writes the `events` table.
 - `events` carries a `tenant_id` and has the same policy as a tenant-owned
   table, so the API reads and writes only the current tenant's events.
+- The trigger function runs with the rights of `nap_owner`, the tables'
+  owner, so the policy does not block its insert when no tenant is set, as at
+  sign-in. An event takes the tenant named on the changed row, or Napsoft's
+  tenant if the row names none.
 - The actor, the request ID, and the support session, if any, come from
   transaction settings that `platform/` sets beside `nap.tenant_id`.
 - The support log is the events that carry a support session, shown with that
