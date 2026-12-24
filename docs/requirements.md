@@ -319,7 +319,9 @@ and see its orders and payments.
 - A tenant connects its own S3-compatible bucket for files. Test the connection
   before saving, encrypt the secret, and serve files through short-lived links.
   Accept only an `https` endpoint, and refuse one that resolves to a loopback,
-  private, or link-local address, when saving and at each use.
+  private, or link-local address, when saving and at each use. Connect to the
+  address that was checked, keeping the hostname for TLS, so a second lookup
+  cannot return a different one. Check each redirect the same way.
   Without storage, the app still works and upload controls are hidden.
 - Light and dark logos for the tenant, and a profile image for each member.
 - Document numbering per company and document type. A posted document gets

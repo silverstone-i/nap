@@ -27,7 +27,8 @@ Docker, so you don't install PostgreSQL yourself.
    docker compose ps    # wait until it shows "healthy"
    ```
 
-3. Tests reach it through `NAP_TEST_DATABASE_URL`:
+3. Tests reach it through `NAP_TEST_DATABASE_URL`. Its port is the one the
+   container publishes, 5432 unless you set `NAP_PG_PORT`:
 
    ```sh
    export NAP_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres

@@ -90,8 +90,8 @@ Run for the design review's changes to the documents, locally, on 2026-12-23:
 - `npm test` passes, 3 tests. `npm run build` does not exist yet.
 - `compose.yaml` was not run or validated: Docker is not installed on this
   machine.
-- The 3 Mermaid diagrams in `docs/architecture.md` changed in this run and
-  were not parsed or rendered.
+- The 3 Mermaid diagrams in `docs/architecture.md` render on GitHub, checked
+  on 2026-12-24.
 
 ## Assumptions
 

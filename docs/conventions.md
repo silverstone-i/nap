@@ -375,6 +375,9 @@ Playwright's own runner; its files live in `apps/web/tests/` and end in
 
 ## How to add a module
 
+These steps apply once slice 1 creates `apps/api` and the database scripts,
+such as `npm run db:reset`. Until then those paths and scripts do not exist.
+
 1. Write `docs/modules/<module>.md` and get it approved.
 2. Create `apps/api/src/modules/<module>/module.js` with the module's `name`,
    `scope`, `entitlement`, `requires`, and `capabilities`.

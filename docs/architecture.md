@@ -288,10 +288,14 @@ flowchart TD
   | `organization` | Each name one vendor or client | Sees its own organization's       | Allowed                      |
   | `project`      | Each name one project          | Refused                           | Sees its own projects'       |
 
-  A route may declare both `organization` and `project`. `platform/` applies
-  the limit, not the handler. A route with no scope stops
-  the API from starting. Project-limited access is a setting on the
-  membership.
+  A route whose records name a project must declare `project`, so a
+  project-limited membership never sees another project's records through a
+  wider scope. A route may declare both `organization` and `project`. Both
+  limits then apply, to a list and to a single record: a vendor's or client's
+  membership sees its own organization's records, and a project-limited
+  membership sees its own projects'. `platform/` applies the limit, not the
+  handler. A route with no scope stops the API from starting. Project-limited
+  access is a setting on the membership.
 
 - **Outside records look missing.** A membership that asks for a record
   outside its organization or its projects gets `404 NOT_FOUND`, the same as
@@ -360,6 +364,8 @@ posted-record rule.
 ### Event log
 
 - One trigger function writes the `events` table.
+- `events` carries a `tenant_id` and has the same policy as a tenant-owned
+  table, so the API reads and writes only the current tenant's events.
 - The actor, the request ID, and the support session, if any, come from
   transaction settings that `platform/` sets beside `nap.tenant_id`.
 - The support log is the events that carry a support session, shown with that
