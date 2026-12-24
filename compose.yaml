@@ -1,0 +1,22 @@
+# The local PostgreSQL server for running NAP and its database tests.
+# Start it with `docker compose up -d`. Set NAP_PG_PORT if 5432 is taken.
+# Tests reach it as postgres://postgres:postgres@localhost:<port>/postgres,
+# where <port> is 5432 unless NAP_PG_PORT set another.
+services:
+  postgres:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '127.0.0.1:${NAP_PG_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  pgdata:

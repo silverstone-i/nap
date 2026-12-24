@@ -8,7 +8,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['scripts/tests/**/*.test.mjs'],
+    include: [
+      'scripts/tests/**/*.test.mjs',
+      'apps/*/tests/**/*.test.js',
+      'packages/*/tests/**/*.test.js',
+    ],
     testTimeout: 30000,
   },
 });

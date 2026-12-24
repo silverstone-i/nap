@@ -50,7 +50,6 @@ Use each word for one concept in code, database, API, screens, and docs.
 | Tenant          | A customer of Napsoft. Napsoft bills the tenant, never its companies. Napsoft is also a tenant, marked `is_napsoft`                                                                                   |
 | Login           | An email and password. One login can belong to several tenants                                                                                                                                        |
 | Membership      | One login acting as one person in one tenant                                                                                                                                                          |
-| Cell            | A PostgreSQL database holding the business data of one or more tenants                                                                                                                                |
 | Party           | Any directory record: employee, contact, vendor, client, vendor contact, client contact                                                                                                               |
 | Organization    | A vendor or a client                                                                                                                                                                                  |
 | Vendor          | Who the tenant buys from: suppliers and subcontractors. A subcontractor is a vendor with a contract, not a separate kind of party                                                                     |
@@ -61,176 +60,10 @@ Use each word for one concept in code, database, API, screens, and docs.
 | Profile manager | A login at a vendor or client that is not a tenant, allowed to edit its shared profile and nothing else                                                                                               |
 | Role            | A named set of capabilities. Never used for anything else                                                                                                                                             |
 | Designation     | What a contact is for: Primary, Billing, or Notifications                                                                                                                                             |
-| Job             | Background work that runs in stages, such as provisioning. Construction work is a project                                                                                                             |
 | Capability      | A permission in the form `TENANT::module::router::action`                                                                                                                                             |
-
-## Architecture
-
-### Stack
-
-- JavaScript ES modules on the current Node LTS release, in npm workspaces.
-- `apps/api`: Express.
-- `apps/web`: React, Vite, React Router, and MUI with the Community DataGrid.
-- `packages/shared`: Zod request and response schemas, and rules both sides
-  need, such as phone and tax ID formatting.
-- PostgreSQL 19 through `pg-schemata`, which supplies table models, validation,
-  soft delete, cursor pagination, and migrations. Read its documentation before
-  designing models. Read and write tables through models; use raw SQL only where
-  no model applies.
-- `@nap-sft/tablsx` for Excel import and export.
-- Argon2id for passwords, Pino for logs, Vitest for tests.
-- License: AGPL-3.0-or-later, with an SPDX header in each source file.
-
-Use no cache server, message broker, or second service. PostgreSQL is the only
-store besides each tenant's file bucket.
-
-### Shape
-
-One Node process serves the built web app, the API, and the background worker
-from one origin. The browser calls only `/api/...`. It never chooses a database.
-
-The API is a Backend for Frontend (BFF): it exists to serve this web app. Each
-screen gets the data it needs in one request where practical, and business rules
-stay on the server. It is not a separate service.
-
-There are two kinds of database:
-
-- **Admin**, one per environment: logins, sessions, tenants, cells, memberships,
-  module entitlements, shared profiles, jobs, and a copy of each customer
-  tenant's designated employees.
-- **Cell**, one or more: everything a tenant's business owns, including its
-  roles.
-
-The split keeps each tenant's business data out of the control database and lets
-one cell fail without stopping the others. Each cell stores its own ID, and the
-API verifies it before using the connection. A cell that is down returns
-`503 CELL_UNAVAILABLE` for its tenants only.
-
-In a cell, every tenant-owned row has a `tenant_id`. PostgreSQL row-level
-security enforces it on every tenant-owned table, using a tenant set per
-transaction. The runtime database role cannot bypass row-level security or
-change the schema. Migrations, and the job stages that set up a cell, use a
-separate role.
-
-### Modules
-
-A module owns its tables, models, rules, routes, and screens, in one database.
-No module reads or writes another module's tables, except that `reporting` views
-read them. A foreign key may point to another module's table in the same
-database. Work that spans modules lives in `application/`, named for what it
-does, and calls each module's public functions.
-
-```text
-apps/api/src/
-  modules/<module>/
-    module.js        name, database, capabilities, entitlement type
-    migrations/
-    models/
-    rules/
-    routes.js
-  application/       work that spans modules
-  platform/          databases, sessions, authorization, jobs, sync, HTTP
-  scripts/           operator commands
-apps/web/src/
-  modules/<module>/  screens
-  ui/                shell, grid, dialogs, forms, API client
-```
-
-A module creates only the folders it needs. Routes mount at
-`/api/<module>/v1/...`. Build shared behavior once in `platform/` and `ui/`, so
-that adding a module takes a migration, models, rules, routes, and screens, with
-no edits to the framework. `platform/` owns the outbox, jobs, and event log
-tables.
-
-| Module                | Database | Owns                                                                                                       |
-| --------------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
-| `admin-tenancy`       | admin    | Logins, sessions, tenants, cells, memberships, entitlements, copies of designated employees                |
-| `shared-profiles`     | admin    | Shared profiles, their addresses, links, profile managers                                                  |
-| `cell-tenancy`        | cell     | Cell identity and copies of tenants, their own shared profiles, memberships, entitlements                  |
-| `reference-data`      | cell     | Countries and currencies                                                                                   |
-| `access-control`      | cell     | Roles, grants, role assignments                                                                            |
-| `business-directory`  | cell     | Parties, emails, phones, addresses, designations, labels, tax ID formats, copies of linked shared profiles |
-| `tenant-settings`     | cell     | Settings, member profiles, files, numbering, payment terms, approval rules                                 |
-| `support`             | cell     | Tickets, consent, support sessions, support log                                                            |
-| `companies`           | cell     | The tenant's companies, their parents, tax IDs, and addresses                                              |
-| `catalog`             | cell     | Products, materials, vendor SKUs and prices, assemblies                                                    |
-| `cost-codes`          | cell     | Cost categories and activities                                                                             |
-| `projects`            | cell     | Projects, components, project members, operational changes                                                 |
-| `estimating`          | cell     | Estimate templates, versions, cost inputs, bids                                                            |
-| `sales`               | cell     | Opportunities, quotes, buyer selections                                                                    |
-| `contracts`           | cell     | Agreements, versions, amendments, change orders, billing milestones                                        |
-| `scheduling`          | cell     | Activities, dependencies, milestones, deliverables                                                         |
-| `project-costs`       | cell     | Baselines, approved changes, forecasts, variances                                                          |
-| `accounting`          | cell     | Accounts, sales tax rates, periods, journals, balances, intercompany                                       |
-| `accounts-payable`    | cell     | Purchase orders, vendor invoices, payments, credits                                                        |
-| `loans`               | cell     | Loans, draws, loan payments                                                                                |
-| `accounts-receivable` | cell     | Customer invoices, receipts, credits, closings                                                             |
-| `reporting`           | cell     | Read-only reporting views                                                                                  |
-
-From `companies` to `accounts-receivable`, a tenant needs an entitlement to
-use the module. The rest are always on. Each module names the modules it
-requires: turning one on needs those on, and one that another needs cannot be
-turned off. Turning a module off hides it and keeps its data.
-
-### Moving data between databases
-
-Databases never connect to each other; only the API connects to them. A request
-may read one database and write another. A change that must be saved in two goes
-through the outbox:
-
-- The admin database and every cell each have their own `outbox` table, with the
-  same columns. A change that must reach the other side writes a row to the
-  outbox in its own database, in the same transaction, so both save or neither
-  does.
-- One worker in the API process delivers rows from every outbox. It handles one
-  tenant and direction at a time under a PostgreSQL advisory lock, so several
-  API processes are safe.
-- Rows that copy state hold a full snapshot and a revision. Applying one is
-  idempotent, and an older revision never overwrites a newer one.
-- A failed delivery retries with backoff capped at five minutes. One tenant's
-  failure does not delay another.
-
-Admin sends cells copies of tenants, their own shared profiles, memberships,
-entitlements, and linked shared profiles. Cells send admin portal access
-requests, profile invitations and link requests with the details the tenant
-typed, and the Napsoft copy of each tenant's designated employees. Temporary
-passwords are hashed before they enter an outbox. Job stages (below) are the one
-exception: they write directly to the cells they set up.
-
-### Jobs
-
-Work that runs in ordered stages, such as provisioning a cell or a tenant, uses
-one `jobs` table in the admin database. Each row has a type, its target, the
-current stage, a status, an attempt count, and a failure code. One runner in the
-API process claims, runs, and recovers every type of job; a job type supplies
-only its list of stages. Every stage can be rerun safely. A failed job stays at
-its stage, and Retry resumes there.
-
-Keep jobs and the outbox separate. An outbox row holds the latest state of one
-record, so a newer row replaces an older one. A job's stages must all run, in
-order.
-
-### Conventions
-
-- IDs are UUIDs. Rows carry created and updated times and actors. Records users
-  edit also carry a `revision`; a write with an old revision returns
-  `409 STALE_REVISION`.
-- Records are archived and restored, never deleted. Posted financial records are
-  never archived or edited, only reversed or credited.
-- Money is an exact decimal with a currency code, in the database and in code.
-  Never use floating point. Define rounding once.
-- Store times in UTC. Accounting and schedule dates are plain dates.
-- Put an invariant in the database when a constraint can express it, and in the
-  module's `rules/` otherwise.
-- Every response uses one envelope. Errors carry a stable code, a message that
-  names the field or rule to fix, and optional details.
-- Lists use cursor pages. Bulk actions take up to 100 records and are
-  all-or-nothing, returning each failed record with its reason.
-- Creates that start a job or move money require an idempotency key.
-- Validate every request with a shared Zod schema.
-- Migrations belong to modules and never run at startup. One command migrates
-  the admin database and every cell; a new cell is migrated by its job. Until
-  the first release, edit a module's first migration in place.
+| Archive         | To hide a record without removing it                                                                                                                                                                  |
+| Stamp           | One complete, independent copy of NAP, with its own database and web address. A tenant lives on one stamp                                                                                             |
+| Restore         | To bring back an archived record                                                                                                                                                                      |
 
 ## Identity and access
 
@@ -275,7 +108,7 @@ They keep their Napsoft membership and its roles.
 - Roles hold patterns. Any part can be `*`. A tenant `*` never matches Napsoft;
   reaching Napsoft takes its code, `NAP`.
 - The target tenant must be entitled to the module, whatever the pattern.
-- Roles live in the tenant's cell and attach to memberships. Napsoft staff use
+- Roles belong to the tenant and attach to memberships. Napsoft staff use
   their Napsoft roles in whichever tenant they work.
 - Every route after sign-in needs a session and a capability, with two
   exceptions that need only a session: a person's own session and member
@@ -294,8 +127,8 @@ Seeded roles cannot be changed. Tenants add their own. People can grant only
 what their own patterns cover. The last `tenant_admin` of a tenant and the last
 `platform_admin` cannot be removed.
 
-Records about tenants, such as provisioning, cells, and entitlements, are
-Napsoft's, so they use `NAP` capabilities.
+Records about tenants, such as provisioning and entitlements, are Napsoft's,
+so they use `NAP` capabilities.
 
 ### Support
 
@@ -304,42 +137,37 @@ Napsoft's, so they use `NAP` capabilities.
 - A `support` user can write there only by impersonating one of its users, with
   an open ticket and consent from that user or a `tenant_admin`. While
   impersonating, only that user's capabilities apply.
-- Every such write goes to a support log in the customer's cell, with the staff
+- Every such write goes to a support log in the customer's tenant, with the staff
   member, the customer-facing ticket text, and the values before and after. The
   tenant's administrators can read it.
-- Tickets live in Napsoft's cell. Consent, support sessions, and the log live in
-  the customer's cell, and a session keeps its own copy of the ticket text.
+- Tickets belong to Napsoft's tenant. Consent, support sessions, and the log
+  belong to the customer's tenant, and a session keeps its own copy of the
+  ticket text.
 
 ## Running the service
 
-Napsoft staff work from Tenants, Cells, Portal Users, and Sessions screens.
+Napsoft staff work from Tenants, Portal Users, and Sessions screens.
 
-- **Bootstrap.** A command creates the Napsoft tenant, its shared profile, its
-  first cell, and its first login, which holds `platform_admin`. It runs the
-  same job stages as the screens. That login is for setup and recovery and has
-  no employee record.
-- **Cells.** Napsoft adds cells as it needs them, separately from adding
-  tenants. One cell can hold many tenants. Registering a cell queues a job:
-  create the database, migrate, load reference data, verify identity, enable. No
-  restart is needed: the admin database holds the cell's connection details,
-  encrypted with a key from the environment. Support a local PostgreSQL server
-  and Render behind one small interface. Request version 19 explicitly when
-  creating a Render database; Render defaults to 18. When reference data
-  changes, an operator rolls it out to existing cells.
-- **Provisioning a tenant.** The operator assigns the tenant to an existing,
-  enabled cell; provisioning never creates one. Ask for legal name, optional
-  "doing business as" (DBA) name, code, cell, location address, and the first
-  administrator's name, email, phone, and temporary password. One job creates
-  the shared profile, the Napsoft client, the cell copies, the seeded roles and
-  labels, and the administrator as an employee who holds `tenant_admin` and all
-  three designations. The address becomes the default location and bill-to. The
-  tenant can be selected only once all of it is in place. Napsoft clients are
-  created only this way. A tenant never changes cells. If the business already
-  has a shared profile, the operator picks it instead of typing the details. The
-  tenant's users then edit it, and its profile managers lose access.
+- **Bootstrap.** A command creates the Napsoft tenant, its shared profile, and
+  its first login, which holds `platform_admin`. It runs the same code as the
+  screens. That login is for setup and recovery and has no employee record.
+- **Provisioning a tenant.** Ask for legal name, optional "doing business as"
+  (DBA) name, code, location address, and the first administrator's name,
+  email, phone, and temporary password. One transaction creates the tenant,
+  its shared profile, the Napsoft client, the seeded roles and labels, and the
+  administrator as an employee who holds `tenant_admin` and all three
+  designations. The address becomes the default location and bill-to. A
+  provisioning that fails leaves nothing behind. Napsoft clients are created
+  only this way. If the business already has a shared profile, the operator
+  picks it instead of typing the details. The tenant's users then edit it, and
+  its profile managers lose access.
 - **Entitlements.** Turn a module on or off for a tenant. Each tenant has only
-  the modules its business needs; there are no tiers or plans. Pricing and
-  billing tenants for modules are out of scope.
+  the modules its business needs; there are no tiers or plans. The business
+  modules, from companies to accounts receivable, need an entitlement; the
+  rest are always on. Each module names the modules it requires: turning one
+  on needs those on, and one that another needs cannot be turned off. Turning
+  a module off hides it and keeps its data. Pricing and billing tenants for
+  modules are out of scope.
 - **Portal Users.** See a login's memberships. Reset its password, unlock,
   disable, or enable it. Resetting or disabling ends its sessions.
 - **Sessions.** List, filter, and revoke, one or many.
@@ -420,9 +248,8 @@ plans, and is out of scope.
 a tenant always keeps at least one. If the only one has left, a Napsoft operator
 names another and records the reason.
 
-Shared profiles live in the admin database, the only one every cell syncs with.
-Edits and approvals are written there, and each linked cell receives a copy of
-the values its tenant has approved.
+Each linked tenant keeps a copy of the values it has approved, written when it
+approves.
 
 ## Business directory
 
@@ -437,8 +264,7 @@ the values its tenant has approved.
   stored encrypted, with a keyed hash for matching and its last four characters
   for display. Revealing one is recorded and needs its own capability, whose
   action is not `read`, so support's read access does not include it. A full
-  value never reaches a log or event, and reaches an outbox row only as
-  ciphertext.
+  value never reaches a log or event.
 - A vendor has its own tax ID, optional until its shared profile is created.
 - Each tenant keeps its own 1099 flag on a vendor, for the IRS form that reports
   payments to contractors. The tax classification sets the default: off for a C
@@ -452,8 +278,8 @@ the values its tenant has approved.
 
 **Designations.** Vendor and client contacts may be Primary or Billing. A
 customer tenant's employees may be Primary, Billing, or Notifications, and the
-tenant always has at least one of each. Napsoft reads a copy of those employees
-on the Napsoft client and keeps no contacts of its own there.
+tenant always has at least one of each. Napsoft reads those employees on the
+Napsoft client and keeps no contacts of its own there.
 
 **Address purposes.** An organization's address can be a location, a bill-to,
 or, for a vendor, a remit-to, with one default per purpose. A bill-to address
@@ -474,8 +300,7 @@ responsible for it.
 **Portal access.** A tenant turns access on for a person by choosing roles and a
 temporary password. The login is created, or reused with its password unchanged,
 and the roles apply when the person first signs in. A person's primary email
-cannot change while access is on. Show whether access is requested, invited, on,
-off, or failed. Turning access off ends that person's sessions and keeps their
+cannot change while access is on. Show whether access is invited, on, or off. Turning access off ends that person's sessions and keeps their
 roles for later. People cannot remove their own access, and an administrator's
 role must be removed before their access. Contacts on a Napsoft client never get
 access.
@@ -493,6 +318,10 @@ and see its orders and payments.
   setting once in `packages/shared`.
 - A tenant connects its own S3-compatible bucket for files. Test the connection
   before saving, encrypt the secret, and serve files through short-lived links.
+  Accept only an `https` endpoint, and refuse one that resolves to a loopback,
+  private, or link-local address, when saving and at each use. Connect to the
+  address that was checked, keeping the hostname for TLS, so a second lookup
+  cannot return a different one. Check each redirect the same way.
   Without storage, the app still works and upload controls are hidden.
 - Light and dark logos for the tenant, and a profile image for each member.
 - Document numbering per company and document type. A posted document gets
@@ -509,8 +338,9 @@ and see its orders and payments.
 ## Work and money
 
 Every business document below has a number, a status with defined transitions, a
-history, attachments, and an owner. Project, cost code, and company are the
-three dimensions shared by costs, commitments, and ledger lines.
+history, attachments, and an owner. Company, project, component, and cost
+code are the four dimensions shared by costs, commitments, and ledger lines.
+The component is optional: a cost can belong to the whole project.
 
 **Companies.** A tenant has one or more, each with a base currency and its own
 books. A company may have a parent company, which wholly owns it; the chain
@@ -537,7 +367,7 @@ removed.
 **Projects.** A project belongs to a company and breaks into components,
 such as phases, buildings, lots, and units. A unit for sale ties to its client.
 Members of a project have a responsibility on it. A person with project-limited
-access sees only their projects. Operational changes record what changed in the
+access sees only their projects; it is a setting on their membership. Operational changes record what changed in the
 work, who asked, and what it affects; a change to the price or scope of an
 agreement becomes a change order.
 
@@ -554,7 +384,8 @@ quote becomes a draft contract.
 
 **Contracts.** Agreements with clients and with subcontractors. An executed
 version cannot change; an amendment makes a new one. Executing means recording
-the signature date and attaching the signed copy. Change orders adjust scope,
+the signature date and, when the tenant has file storage, attaching the signed
+copy. Change orders adjust scope,
 price, and dates once approved. Billing milestones or a schedule of values drive
 billing. Retainage, the share held back until completion, is set here.
 
@@ -700,16 +531,15 @@ alone.
 
 ## Audit and operations
 
-- Each database keeps an append-only event log, written in the same transaction
+- The database keeps an append-only event log, written in the same transaction
   as the change, with actor, tenant, record, and before and after values. The
   runtime role cannot update or delete events. Denied writes are recorded too.
 - Passwords, tokens, secrets, and full tax IDs never appear in logs, events, or
   error messages.
 - Secrets come from the environment. The API refuses to start without them.
-- `/health/live` reports the process, and `/health/ready` reports the admin
+- `/health/live` reports the process, and `/health/ready` reports the
   database.
-- Shutting down finishes requests and the current job stage before closing
-  connections.
+- Shutting down finishes requests before closing connections.
 - Continuous integration runs lint, format, tests, build, and a license check.
   Include a Render Blueprint and a guide to production setup.
 
@@ -722,8 +552,8 @@ PostgreSQL server. Do not mock the database. These must be proven:
   the runtime role.
 - Every route denies a caller without its capability.
 - A vendor's or client's login sees only its own organization's records.
-- Sync survives a cell outage, a repeated delivery, and deliveries out of order.
-- Provisioning resumes after a failure at each stage.
+- A person with project-limited access sees only their projects.
+- A provisioning that fails leaves nothing behind.
 - With two tenants linked to one vendor, a remit-to change reaches only the
   tenant that approved it, and payments follow.
 - Journals balance, closed periods refuse entries, and payables, receivables,
@@ -740,15 +570,15 @@ Write for an engineer joining the project. State what is true and why, once, in
 the document that owns it. Use short sentences, define terms, and cut anything
 the reader does not need.
 
-| File                           | Contents                                                                       |
-| ------------------------------ | ------------------------------------------------------------------------------ |
-| `README.md`                    | What NAP is, how to run it, and where things are                               |
-| `docs/architecture.md`         | Databases, modules, sync, jobs, tenant isolation, authorization, with diagrams |
-| `docs/conventions.md`          | Naming, API, database, interface, and testing rules, and how to add a module   |
-| `docs/modules/<module>.md`     | Purpose, tables, rules, states, capabilities, routes, and screens              |
-| `docs/workflows/<workflow>.md` | Work that spans modules: the steps, and what happens when each fails           |
-| `docs/operations.md`           | Development setup, production setup, and recovery                              |
-| `docs/progress.md`             | Slices done, results, assumptions, and what is next                            |
+| File                           | Contents                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------- |
+| `README.md`                    | What NAP is, how to run it, and where things are                                         |
+| `docs/architecture.md`         | The stack, database, modules, tenant isolation, authorization, and growth, with diagrams |
+| `docs/conventions.md`          | Naming, API, database, interface, and testing rules, and how to add a module             |
+| `docs/modules/<module>.md`     | Purpose, tables, rules, states, capabilities, routes, and screens                        |
+| `docs/workflows/<workflow>.md` | Work that spans modules: the steps, and what happens when each fails                     |
+| `docs/operations.md`           | Development setup, production setup, and recovery                                        |
+| `docs/progress.md`             | Slices done, results, assumptions, and what is next                                      |
 
 Write `architecture.md` and `conventions.md` in full at the start. Write each
 module or workflow document at the start of its slice, and stop for my approval
@@ -757,28 +587,40 @@ finished.
 
 ## Build order
 
-1. Repository, tooling, both databases, migrations, isolation, and the module
+1. Repository, tooling, the database, migrations, isolation, and the module
    framework
-2. Cells, jobs, sync, reference data, and the bootstrap command
+2. Reference data and the bootstrap command
 3. Sign-in, sessions, context selection, and the application shell
 4. Roles, capabilities, and entitlements, adding `platform_admin` to bootstrap
-5. Tenant settings, shared profiles, and the business directory, adding
-   Napsoft's own shared profile to bootstrap
-6. Tenant provisioning, portal access, and the Napsoft screens
-7. Joining, approvals, and buyouts for shared profiles
-8. Support
-9. Companies, files, numbering, payment terms, and the approval service
-10. Catalog and cost codes
-11. Projects, estimating, and cost baselines
-12. Accounting core: accounts, periods, journals, and posting
-13. Sales and contracts
-14. Scheduling
-15. Accounts payable, then accounts receivable
-16. Intercompany
-17. Project costs: commitments, actuals, and forecasts
-18. Loans and closings
-19. Reconciliation and year-end close
-20. Reporting, rollup, and the Home dashboard
+5. Deployment: the Render Blueprint, the production guide, and backup and
+   restore
+6. Tenant settings, a tenant's own shared profile, and the business directory,
+   adding Napsoft's own shared profile to bootstrap
+7. Tenant provisioning, portal access, and the Napsoft screens
+8. Companies, files, numbering, payment terms, cost codes, and projects
+9. Accounting core: accounts, periods, journals, and posting, with the trial
+   balance and general ledger detail
+10. The approval service, catalog, and purchase orders
+11. Joining and approvals for shared profiles
+12. Contracts
+13. Accounts payable, then accounts receivable, each with its aging report
+14. Intercompany
+15. Estimating and cost baselines
+16. Sales
+17. Scheduling
+18. Project costs: commitments, actuals, and forecasts
+19. Loans and closings
+20. Reconciliation and year-end close
+21. The remaining reports, rollup, and the Home dashboard
+22. Support
+23. Buyouts
+24. The end-to-end browser journey
+
+The order reaches a working ledger first, then payables and receivables, then
+the rest of a project's life. A link between two steps arrives with the later
+one: an accepted quote becomes a draft contract once Sales exists, and a
+schedule milestone makes a billing milestone billable once Scheduling exists.
+Until Support exists, Napsoft staff cannot write in a customer's tenant.
 
 Until Home exists, sign-in opens the first screen the person can use.
 
