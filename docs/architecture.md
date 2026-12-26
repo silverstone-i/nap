@@ -246,6 +246,8 @@ when both tenants share a shard.
 
 - ★ **Each step records its completion** in the transaction that saves its
   changes. If the response is lost, the record still shows the step finished.
+  The record also names the records the step created, so Cancel can tell them
+  from existing ones the setup reused.
 - **Retry** reuses the operation's ID and skips recorded steps. A unique
   constraint lets only one of two retries save a step.
 - **Cancel** follows the rules in
