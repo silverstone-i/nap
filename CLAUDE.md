@@ -1,36 +1,46 @@
 # NAP
 
-Requirements: docs/requirements.md. Read docs/progress.md first: its "Next"
-section says what this session does.
-Follow docs/architecture.md and docs/conventions.md once they exist.
+Read [Next](docs/progress.md#next) first. Follow the [requirements](docs/requirements.md),
+[architecture](docs/architecture.md), and [conventions](docs/conventions.md).
 
 ## Every session
 
-- Plan first, and plan only what "Next" names. If it is too big for one
-  session, propose a split instead.
-- Work on a new branch, never on `main`.
-- Before stopping:
-  - Run the checks listed under "Repository" in docs/conventions.md.
-  - Add an entry for the change under `## [Unreleased]` in CHANGELOG.md.
-  - Update docs/progress.md: what was done, the checks run and their results,
-    the assumptions made, and the new "Next".
-- Then stop with the changes uncommitted, so the maintainer can review them.
-  Do not commit, push, or open a pull request. The maintainer does that.
-- Every commit needs a `Signed-off-by` line (`git commit -s`).
+- Plan only the work in Next. A slice may span several sessions and
+  pull requests. Follow the [branch rules](docs/conventions.md#repository)
+  for each pull request.
+- Ask before making an unresolved architectural decision or any other choice
+  that would be expensive to reverse. For routine choices, use the simplest
+  option that meets the requirements and record the assumption.
+- Do not start, upgrade, or sign up for a paid service. Use a free local
+  alternative or ask the maintainer.
+- Before stopping, follow the [repository rules](docs/conventions.md#repository)
+  for checks and the changelog. Update [progress](docs/progress.md) with the
+  work completed, check results, assumptions, and next task.
+- Report what works, test results, assumptions needing review, and remaining
+  work. Leave changes uncommitted for review. Do not commit, push, open a pull
+  request, merge, or deploy.
+
+## Databases
+
+Before designing a table or a write, read [Databases](docs/architecture.md#databases),
+[Work across databases](docs/architecture.md#work-across-databases), and the
+[database conventions](docs/conventions.md#database).
+
+- Do not add a service, message broker, outbox, distributed transaction, other
+  infrastructure, or new architectural layer without the maintainer's approval.
 
 ## Every slice
 
-A slice has a page: docs/modules/<module>.md, or docs/workflows/<workflow>.md
-for work that spans modules. The page comes first, and the code waits for its
-approval.
-
-1. Plan the page only: what it will say about the slice's tables, rules,
-   states, capabilities, routes, screens, and tests, and each decision the
-   requirements don't settle.
-2. Write or update the page, then stop for discussion. Write no code yet.
-3. Once the maintainer approves the page, plan and write the code it
-   describes.
-4. Correct the page to match the code. A slice is not finished until they
-   match.
-
-Follow "How to work" and "Documentation" in docs/requirements.md.
+1. Plan the page for the slice. Use `docs/modules/<module>.md` for a module
+   or `docs/workflows/<workflow>.md` for shared infrastructure or work across
+   modules. Follow the [documentation rules](docs/requirements.md#documentation).
+2. Evaluate the slice's [deferred decisions](docs/deferred-decisions.md).
+   Explain which proposals to keep, revise, or drop and flag open questions.
+3. Write or update the page. Include database placement, tests, and proposed
+   decisions. Stop for the maintainer's approval before writing code.
+4. After approval, remove resolved entries from `docs/deferred-decisions.md`.
+   Keep proposals that still apply to later slices. Plan and implement the
+   approved work.
+5. Check the page against the code and correct any differences. Meet the
+   [completion criteria](docs/requirements.md#how-to-work) before starting
+   another slice.

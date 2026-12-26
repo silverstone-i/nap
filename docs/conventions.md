@@ -1,8 +1,5 @@
 # Conventions
 
-The rules for writing NAP's code. [architecture.md](architecture.md) holds the
-design these rules serve.
-
 ★ marks a decision that is expensive to reverse once code or data depends
 on it. Review those first.
 
@@ -26,7 +23,6 @@ it for something new.
 | Booleans                    | Start with `is_` or `has_`                                             | `is_napsoft`                   |
 | Times                       | End in `_at`                                                           | `accepted_at`                  |
 | Dates                       | End in `_date`                                                         | `due_date`                     |
-| Posted time                 | `posted_at`. The database refuses changes to the row once it is set    | `posted_at`                    |
 | Encrypted values            | End in `_ciphertext`; a keyed hash ends in `_hash`                     | `tax_id_ciphertext`            |
 | Constraints and indexes     | Let `pg-schemata` name them. Where it needs a name, follow its pattern | `uidx_logins_active_email`     |
 | Migrations                  | Four digits, then what it does                                         | `0001-create-tables.js`        |
@@ -36,11 +32,10 @@ it for something new.
 | Environment variables       | `NAP_` then UPPER_SNAKE_CASE, except `PORT` and `NODE_ENV`             | `NAP_ENCRYPTION_KEY`           |
 | Branches                    | `slice/<nn>-<name>` for a slice; else `docs/`, `fix/`, or `chore/`     | `slice/01-databases`           |
 
-Write all code as ES modules, which load code with `import` and `export`. Do
-not use CommonJS, the older format that loads code with `require()`.
+Use ES modules (`import` and `export`) throughout.
 
-Table names are unique within a database, because modules share one schema. A
-test fails if two modules in one database declare the same table.
+Table names are unique within a database, because its modules share one schema.
+A test fails if two modules in one database declare the same table.
 
 ## Database
 
@@ -50,6 +45,25 @@ in a migration or in `platform/`.
 Put an invariant in the database when a constraint can express it, and in the
 module's `rules/` otherwise.
 
+### Which database
+
+Follow the module's [database scope](architecture.md#databases).
+
+- A handler works in the transaction `platform/` opens for it. It never opens a
+  connection, picks a shard, sets `nap.tenant_id`, or asks which shard it is on.
+- ★ A column that names a record in another database has no foreign key. The
+  module checks the value through the owning module's public function before
+  writing.
+- Do not copy a record into a second database to avoid reading both. Read each
+  and combine them in the handler.
+
+### ★ Writes across databases
+
+Implement [operations](architecture.md#work-across-databases) in `application/`.
+
+- Grant access last and revoke it first.
+- Close the transaction before writing to another database.
+
 ### Every table
 
 - ★ `id` is a `uuid` with the default `uuidv7()`, which orders IDs by
@@ -57,9 +71,8 @@ module's `rules/` otherwise.
 - Set `hasAuditFields`, as the [table template](#table-template) does, on
   every table, and `pg-schemata` adds the audit columns `created_at`,
   `updated_at`, `created_by`, and `updated_by`. The two actors are nullable
-  `uuid` login IDs. Null means the system did it. They have no foreign key, so
-  logins can move to a central login; see
-  [Growth](architecture.md#growth).
+  `uuid` login IDs. Null means the system did it. They have no foreign key,
+  because logins are in the platform database.
 
 ### Records people edit
 
@@ -87,8 +100,7 @@ a change to an approved document's lines returns it for approval.
 
 - `tenant_id uuid NOT NULL`, immutable.
 - `UNIQUE (tenant_id, id)`.
-- A foreign key to another tenant-owned table includes `tenant_id`. A foreign
-  key to a global table, such as countries, does not.
+- A foreign key to another tenant-owned table includes `tenant_id`.
 - Unique constraints and indexes start with `tenant_id`.
 - Do not write the policy, the grants, or the event trigger. The migrate
   command applies them to every table; see
@@ -172,7 +184,8 @@ once in `packages/shared`, where the API and the web app both read it.
 
 ### Migrations
 
-A migration creates only its own module's tables.
+A migration creates only its own module's tables. Every shard runs the same
+migrations, so a migration never names a shard or a tenant.
 
 ## API
 
@@ -211,8 +224,8 @@ export const routes = [
   `post`, `approve`, or `reveal`.
 - Only a `GET` route may declare `read`.
 - `scope` is `global`, `tenant`, `organization`, `project`, or both of the
-  last two. A route of a `global` module declares `global`;
-  see [Authorization](architecture.md#authorization).
+  last two. Choose it by who may use the route, not by which database the
+  module uses; see [Authorization](architecture.md#authorization).
 - A bulk action takes up to 100 records and is all-or-nothing. It returns
   each failed record with its reason.
 - A handler stays thin: it calls the module's rules and models.
@@ -257,14 +270,14 @@ For a bulk action, it lists each failed record and its reason.
 
 Codes are defined once in `packages/shared`.
 
-| Status | When                                                         | Code                                   |
-| ------ | ------------------------------------------------------------ | -------------------------------------- |
-| 400    | The request does not match its schema                        | `VALIDATION_FAILED`                    |
-| 401    | No live session                                              | `UNAUTHENTICATED`                      |
-| 403    | The origin, entitlement, capability, or support check failed | `FORBIDDEN`                            |
-| 404    | No such record, or one the caller may not know exists        | `NOT_FOUND`                            |
-| 409    | The request conflicts with the record's current state        | A named code, such as `STALE_REVISION` |
-| 422    | The request breaks a rule                                    | The rule's own code                    |
+| Status | When                                                                  | Code                                   |
+| ------ | --------------------------------------------------------------------- | -------------------------------------- |
+| 400    | The request does not match its schema                                 | `VALIDATION_FAILED`                    |
+| 401    | No live session                                                       | `UNAUTHENTICATED`                      |
+| 403    | The origin, context, entitlement, capability, or support check failed | `FORBIDDEN`                            |
+| 404    | No such record, or one the caller may not know exists                 | `NOT_FOUND`                            |
+| 409    | The request conflicts with the record's current state                 | A named code, such as `STALE_REVISION` |
+| 422    | The request breaks a rule                                             | The rule's own code                    |
 
 ### Lists
 
@@ -277,18 +290,17 @@ Codes are defined once in `packages/shared`.
 
 ### Idempotency keys
 
-An idempotency key lets a client retry a create without making it twice. A
-create that moves money, such as a payment or a receipt, requires one. Updates need none: their
-`revision` already makes a retry fail. The key travels in the
-`Idempotency-Key` header.
+A create request that records a payment or receipt requires an
+`Idempotency-Key` header so retries cannot create duplicates. Updates use
+`revision` to reject retries.
 
 - The same key with the same body returns the first response and does nothing
   more.
 - The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
 - A key is unique per tenant, login, and route, so the same key from another
   caller or on another route is a different key.
-- Keys are kept for 24 hours, in a tenant-owned `platform/` table, so its rows
-  fall under the tenant policy.
+- Keys are kept for 24 hours, in a tenant-owned `platform/` table on the shard,
+  so its rows fall under the tenant policy.
 
 ## Interface
 
@@ -298,9 +310,7 @@ create that moves money, such as a payment or a receipt, requires one. Updates n
   screen from them. When two screens need the same new thing, it moves to
   `ui/`.
 - The grid in `ui/` is the only code that imports `@tanstack/react-table`.
-  Lists, reports, and line entry all use it, so replacing the table library
-  changes only `ui/`. ESLint's `no-restricted-imports` enforces this outside
-  `ui/`.
+  Lists, reports, and line entry all use this grid.
 - Call the API only through the client in `ui/`. Load data in React Router
   loaders and change it in actions.
 - Use no state or data library. React context holds the session and the theme,
@@ -317,7 +327,9 @@ create that moves money, such as a payment or a receipt, requires one. Updates n
 
 ## Testing
 
-Tests live apart from the code. Each workspace keeps them in a `tests/` folder
+### Test locations
+
+Each workspace keeps them in a `tests/` folder
 beside `src/` that mirrors its paths, so the tests for
 `apps/api/src/modules/business-directory/rules/party-addresses.js` are in
 `apps/api/tests/modules/business-directory/rules/party-addresses.test.js`. Tests for the
@@ -328,28 +340,48 @@ every file ending in `.test.mjs` in `scripts/tests/`. The browser journey runs u
 Playwright's own runner; its files live in `apps/web/tests/` and end in
 `.e2e.js`, so Vitest skips them.
 
-- **Database tests.** `NAP_TEST_DATABASE_URL` names the server. Locally it
-  is the PostgreSQL 19 container in `compose.yaml`, started with
-  `docker compose up -d`, so no developer installs PostgreSQL. In CI it is a
-  throwaway PostgreSQL 19 service that the workflow starts and discards. Both
-  connect as a superuser, which creates the roles and databases a test needs.
-  Each test file creates a fresh database on that server.
-- **Development databases** live in the same container, apart from the test
-  databases by name. Each developer has their own; there is no shared
-  development server.
-- **Three tests are generated for every module**, so no module writes them by
-  hand. One calls each declared route without its capability and expects a
-  denial. One checks that each tenant-owned table is isolated: as `nap_app`,
-  one tenant cannot read or write another's rows. One calls each route as a
-  vendor's membership and as a project-limited membership, and expects only
-  what the route's scope allows.
-- **A slice tests** its rules, each route's success, and each refusal its page
-  lists.
+### Database tests
+
+Use the [local PostgreSQL server](../README.md#postgresql) or a throwaway
+PostgreSQL 19 service in CI. Set `NAP_TEST_DATABASE_URL` to a superuser
+connection for creating roles and databases. For the default local port, use
+
+```sh
+export NAP_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
+```
+
+If you set `NAP_PG_PORT`, use that port in the URL.
+
+Each test file creates fresh databases. Tests spanning tenants use one
+platform database and two shards. Each developer keeps a separate platform
+database and two development shards in the same container. Give them distinct
+names from the test databases.
+
+### Generated module tests
+
+Generate these checks from module declarations.
+
+- For each route requiring a capability, deny a caller without it.
+- For each tenant-owned table, verify that `nap_app` cannot read or write
+  another tenant's rows.
+- For each scoped route, verify the limits for a vendor's membership and a
+  project-limited membership.
+
+### Slice tests
+
+- Test the rules, each route's success, and every refusal on the slice's page.
+- For tenant routes using platform tables, verify that other tenants' rows
+  stay out of reach.
+- For operations across databases, simulate failure after each step and a
+  lost response after commit. Verify that concurrent retries finish the
+  operation without duplicates.
 
 ## Repository
 
-- **Branches.** `main` accepts a change only through a pull request whose
-  `checks` job passes.
+- **Branches.** Create a new branch from the latest `main` for each pull
+  request, including follow-up work on the same slice. Merge into `main`
+  only through a pull request that passes the `checks` job. Delete the
+  branch after merging.
 - **Checks.** `npm run lint`, `npm run format:check`, `npm test`,
   `npm run licenses`, and `npm run build` once it exists. CI runs the same
   ones.
@@ -380,9 +412,6 @@ Playwright's own runner; its files live in `apps/web/tests/` and end in
 
 ## How to add a module
 
-These steps apply once slice 1 creates `apps/api` and the database scripts,
-such as `npm run db:reset`. Until then those paths and scripts do not exist.
-
 1. Write `docs/modules/<module>.md` and get it approved.
 2. Create `apps/api/src/modules/<module>/module.js` with the module's `name`,
    `scope`, `entitlement`, `requires`, and `capabilities`.
@@ -392,7 +421,7 @@ such as `npm run db:reset`. Until then those paths and scripts do not exist.
    `apps/api/tests/modules/<module>/rules/`.
 5. Add the request and response schemas to `packages/shared`.
 6. Declare the routes in `routes.js`.
-7. Build the screens in `apps/web/src/modules/<module>/`.
+7. For modules with screens, build them in `apps/web/src/modules/<module>/`.
 8. Run `npm run db:reset`, the checks, and the module's main journey in the
    app.
 9. Correct the module's page to match the code.
