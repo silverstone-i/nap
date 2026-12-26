@@ -82,6 +82,11 @@ Work on one slice at a time, in this order.
 - The slice that creates `apps/web` adds React lint rules and restricts
   table library imports to `ui/` with ESLint's `no-restricted-imports`.
 
+## Assumptions
+
+- A denied write on a route that writes to several databases is recorded on
+  the platform. See [Event log](architecture.md#event-log).
+
 ## Checks
 
 Documentation cleanup, 2026-12-26. Clarified the branch rules for pull

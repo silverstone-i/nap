@@ -334,7 +334,9 @@ and no framework file.
 
 ★ A tenant's **code** is 3 or 4 uppercase letters or digits, starting with a
 letter, such as `SAB` or `MSFT`. Role patterns store the code, so it must be
-unique and cannot change. Cancelling setup releases the reserved code.
+unique and cannot change. Cancelling setup releases the reserved code, so the
+unique constraint leaves out tenants whose setup was cancelled. Events and
+operations name a tenant by its ID, so reusing a code does not affect them.
 
 Every route after sign-in passes these checks, in this order:
 
@@ -346,7 +348,7 @@ flowchart TD
   session -->|no| unauth[401 UNAUTHENTICATED]
   session -->|yes| active{Selected context inactive or pending?}
   active -->|yes| forbidden
-  active -->|no| own{Session-only route?}
+  active -->|no| own{Route needs no capability?}
   own -->|yes| run([Run the handler])
   own -->|no| entitled{Target tenant entitled to the module?}
   entitled -->|no| forbidden
@@ -363,7 +365,8 @@ flowchart TD
 
 - Read the session and selected context from the platform on every request.
   A profile manager can manage the selected shared profile without a tenant
-  membership.
+  membership or a capability; see
+  [Capabilities](requirements.md#capabilities).
 - For membership requests, read the membership, tenant status, shard, and
   entitlements from the platform and roles from the membership's shard.
   Napsoft staff use their Napsoft roles unless
@@ -449,7 +452,8 @@ shard. Use measured load and recovery time to decide when to add a shard.
   and test databases, platform and shards, instead of migrating forward.
 
 **The isolation step.** After a database's migrations, the same command runs one
-step in `platform/` over every table in it. It:
+step in `platform/` over every table in it except `pg-schemata`'s migration
+tracking, which only `nap_owner` uses. It:
 
 1. Grants `nap_app` the right to read and change rows, and nothing more. On
    `events` it grants only insert and select.
@@ -479,9 +483,10 @@ posted-record rule.
   customer's support sessions, shown with that session's staff member and ticket
   text. Nothing writes it separately.
 - A denied write's own transaction rolls back, so the API records it in a
-  separate transaction, in the database the route writes to.
-- The trigger is on every table except a short list of `platform/` tables that
-  would only record themselves, such as `events` and migration tracking.
+  separate transaction, in the database the route writes to. If the route
+  writes to several, the event goes to the platform database.
+- The trigger is on every table the isolation step covers, except a short list
+  of `platform/` tables that would only record themselves, such as `events`.
 
 ### Posted records
 

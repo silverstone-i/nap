@@ -8,7 +8,8 @@ They remain open until the maintainer approves the slice's page.
 - Decide whether to drop test databases after each run or keep them for inspection.
 - Run the event trigger with the privileges of the role making the change.
 - Identify a completed step by `(operation_id, step_name)` on the platform
-  and `(tenant_id, operation_id, step_name)` on a shard.
+  and `(tenant_id, operation_id, step_name)` on a shard. Step names are unique
+  within an operation.
 - Create `nap_owner` and `nap_app` once per PostgreSQL cluster, with separate
   credentials per cluster. Check both roles before migrating each database
   and grant privileges in that database.
