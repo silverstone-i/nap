@@ -248,8 +248,10 @@ when both tenants share a shard.
   changes. If the response is lost, the record still shows the step finished.
   The record also names the records the step created, so Cancel can tell them
   from existing ones the setup reused.
-- **Retry** reuses the operation's ID and skips recorded steps. A unique
-  constraint lets only one of two retries save a step.
+- **Retry** reuses the operation's ID. It first checks the activation step and
+  is refused if Cancel has marked it cancelled. Otherwise it skips the steps
+  recorded as complete. A unique constraint lets only one of two retries save a
+  step.
 - **Cancel** follows the rules in
   [Unfinished setup](requirements.md#unfinished-setup). It records its own steps,
   so one that stops partway can be finished.
@@ -495,8 +497,9 @@ posted-record rule.
 - A denied write's own transaction rolls back, so the API records it in a
   separate transaction, in the database the route writes to. If the route
   writes to several, the event goes to the platform database.
-- The trigger is on every table the isolation step covers, except a short list
-  of `platform/` tables that would only record themselves, such as `events`.
+- The trigger is on every table the isolation step covers except the three that
+  `platform/` owns: `events`, the completed-step table, and the idempotency key
+  table.
 
 ### Posted records
 
