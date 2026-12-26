@@ -616,7 +616,7 @@ PostgreSQL server. Do not mock the databases. These must be proven:
 - A vendor's or client's login sees only its own organization's records.
 - A person with project-limited access sees only their projects.
 - A setup that stops partway follows the Retry and Cancel rules, including after
-  a lost response or two retries at once.
+  a lost response, two retries at once, or a Retry and a Cancel at once.
 - When an audit event cannot be written, the change it records rolls back.
 - Recovering a database works, before the first production deployment.
 - With two tenants linked to one vendor, a remit-to change reaches only the

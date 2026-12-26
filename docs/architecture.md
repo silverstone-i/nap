@@ -253,6 +253,10 @@ when both tenants share a shard.
 - **Cancel** follows the rules in
   [Unfinished setup](requirements.md#unfinished-setup). It records its own steps,
   so one that stops partway can be finished.
+- **Cancel stops a Retry that is still running.** Before archiving anything,
+  Cancel records each unfinished step as cancelled, starting with activation.
+  The unique constraint then keeps the Retry from saving that step, and the
+  Retry stops. If activation is already recorded, Cancel is refused.
 
 Any other work that writes to multiple databases, such as archiving a tenant and its
 Napsoft client, is also an operation.
@@ -348,10 +352,12 @@ flowchart TD
   origin -->|yes| forbidden[403 FORBIDDEN]
   origin -->|no| session{Live session?}
   session -->|no| unauth[401 UNAUTHENTICATED]
-  session -->|yes| active{Selected context inactive or pending?}
+  session -->|yes| login{Route manages only the session or password?}
+  login -->|yes| run([Run the handler])
+  login -->|no| active{Selected context inactive or pending?}
   active -->|yes| forbidden
   active -->|no| own{Route needs no capability?}
-  own -->|yes| run([Run the handler])
+  own -->|yes| run
   own -->|no| entitled{Target tenant entitled to the module?}
   entitled -->|no| forbidden
   entitled -->|yes| match{Do the effective roles grant the capability?}
@@ -365,6 +371,8 @@ flowchart TD
   support -->|yes| run
 ```
 
+- A person can always sign out, change their password, or choose another
+  context, even when the selected one is inactive or pending.
 - Read the session and selected context from the platform on every request.
   A profile manager can manage the selected shared profile without a tenant
   membership or a capability; see
