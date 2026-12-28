@@ -92,6 +92,17 @@ describe.each([
     expect(work).not.toHaveBeenCalled();
   });
 
+  it('rolls back work that does not return its records', async () => {
+    const step = newStep();
+    const work = async tx => {
+      await createBill(step.operation_id)(tx);
+    };
+    await expect(runStep(transaction, step, work)).rejects.toThrow(
+      /must return a list/
+    );
+    expect(await bills(step.operation_id)).toEqual([]);
+  });
+
   it("reports the work's own unique violation", async () => {
     const step = newStep();
     const id = randomUUID();

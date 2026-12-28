@@ -34,7 +34,7 @@ async function insertStep(tx, step) {
  * database, such as `work => shardTransaction(1, context, work)`.
  * @param {{ operation_id: string, step_name: string }} step
  * @param work Receives the transaction and returns the records it created, as
- * a list of `{ table, id }`.
+ * a list of `{ table, id }`, which is empty if it created none.
  * @returns The records the step created, now or on an earlier run.
  * @throws An error with the code `OPERATION_CANCELLED` if Cancel recorded the
  * step first.
@@ -44,6 +44,11 @@ export async function runStep(transaction, { operation_id, step_name }, work) {
     return await transaction(async tx => {
       const { id } = await insertStep(tx, { operation_id, step_name });
       const created_records = await work(tx);
+      // Without the list, a retry could not report what the step created.
+      if (!Array.isArray(created_records))
+        throw new Error(
+          `Step ${step_name} must return a list of the records it created`
+        );
       await tx.operationSteps.update(id, { created_records });
       return created_records;
     });
