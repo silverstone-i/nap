@@ -38,6 +38,16 @@ describe('resetDatabases', () => {
       'postgres://u:hunter2@localhost:5999/nap_shard_1',
     ],
     [
+      'another name for this machine',
+      'NAP_SHARD_1_OWNER_DATABASE_URL',
+      'postgres://u:hunter2@127.0.0.1:5432/nap_shard_1',
+    ],
+    [
+      'a database named twice',
+      'NAP_SHARD_1_OWNER_DATABASE_URL',
+      `${LOCAL}/nap_platform`,
+    ],
+    [
       "another application's database",
       'NAP_SHARD_1_OWNER_DATABASE_URL',
       `${LOCAL}/postgres`,

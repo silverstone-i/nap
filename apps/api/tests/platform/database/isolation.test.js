@@ -185,5 +185,9 @@ describe('context', () => {
       tx.bills.insert({ tenant_id: A, bill_date: '2026-01-31' })
     );
     expect(bill.bill_date).toBe('2026-01-31');
+    const { dates } = await as(A, tx =>
+      tx.one("SELECT ARRAY['2026-01-31'::date, NULL] AS dates")
+    );
+    expect(dates).toEqual(['2026-01-31', null]);
   });
 });

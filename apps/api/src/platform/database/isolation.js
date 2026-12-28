@@ -7,6 +7,9 @@ import { PLATFORM_TABLES } from './models/index.js';
 
 const TENANT = `NULLIF(current_setting('nap.tenant_id', true), '')::uuid`;
 
+// The policy's expression as PostgreSQL prints it back from the catalog.
+const STORED_POLICY = `(tenant_id = (NULLIF(current_setting('nap.tenant_id'::text, true), ''::text))::uuid)`;
+
 // The table is named with its schema so that a temporary table called events
 // cannot receive the event instead. The function runs with the rights of the
 // role making the change, so a shard's policy also covers the event.
@@ -58,10 +61,14 @@ $body$;`;
 const TABLES = `
   SELECT c.relname AS name,
          c.relrowsecurity AS has_rls,
-         ARRAY(SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p
+         ARRAY(SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE',
+                 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) p
                WHERE has_table_privilege('nap_app', c.oid, p)) AS privileges,
-         ARRAY(SELECT polname::text FROM pg_policy
-               WHERE polrelid = c.oid) AS policies,
+         ARRAY(SELECT polname = 'tenant_isolation' AND polpermissive
+                      AND polcmd = '*' AND polroles = '{0}'
+                      AND pg_get_expr(polqual, polrelid) IS NOT DISTINCT FROM $1
+                      AND pg_get_expr(polwithcheck, polrelid) IS NOT DISTINCT FROM $1
+               FROM pg_policy WHERE polrelid = c.oid) AS policies_match,
          ARRAY(SELECT tgname::text FROM pg_trigger
                WHERE tgrelid = c.oid AND NOT tgisinternal) AS triggers,
          EXISTS (SELECT 1 FROM pg_attribute
@@ -78,16 +85,18 @@ const TABLES = `
   ORDER BY c.relname`;
 
 /**
- * Add the grants, policies, and triggers that a database's tables are missing.
- * It reads the catalog first and changes only what is missing, so a run with
- * nothing to do takes no locks on the tables.
+ * Add the grants, policies, and triggers that a database's tables are missing,
+ * and revoke any other privilege `nap_app` has on them. It reads the catalog
+ * first and changes only what is wrong, so a run with nothing to do takes no
+ * locks on the tables.
  * @param tx A `nap_owner` transaction.
  * @param {'global' | 'tenant'} scope `tenant` for a shard.
- * @throws If a table on a shard has no `tenant_id uuid NOT NULL`.
+ * @throws If a table on a shard has no `tenant_id uuid NOT NULL`, or has a
+ * policy other than the one this step creates.
  */
 export async function isolateTables(tx, scope) {
   await tx.none(FUNCTIONS);
-  for (const table of await tx.any(TABLES)) {
+  for (const table of await tx.any(TABLES, [STORED_POLICY])) {
     const { name } = table;
     if (scope === 'tenant' && !table.has_tenant)
       throw new Error(`Table ${name} needs a tenant_id uuid NOT NULL column`);
@@ -102,13 +111,25 @@ export async function isolateTables(tx, scope) {
         `GRANT ${missing.join(', ')} ON public.$1:name TO nap_app`,
         [name]
       );
+    // nap_app also holds whatever PUBLIC does.
+    const extra = table.privileges.filter(p => !wanted.includes(p));
+    if (extra.length)
+      await tx.none(
+        `REVOKE ${extra.join(', ')} ON public.$1:name FROM nap_app, PUBLIC`,
+        [name]
+      );
 
     if (scope === 'tenant') {
+      // PostgreSQL lets a row through if any one permissive policy does.
+      if (table.policies_match.length > 1 || table.policies_match[0] === false)
+        throw new Error(
+          `Table ${name} must have no policy except NAP's tenant_isolation`
+        );
       if (!table.has_rls)
         await tx.none('ALTER TABLE public.$1:name ENABLE ROW LEVEL SECURITY', [
           name,
         ]);
-      if (!table.policies.includes('tenant_isolation'))
+      if (table.policies_match.length === 0)
         await tx.none(
           `CREATE POLICY tenant_isolation ON public.$1:name
              USING (tenant_id = ${TENANT}) WITH CHECK (tenant_id = ${TENANT})`,

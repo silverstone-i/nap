@@ -8,12 +8,28 @@ import { currentActor } from './context.js';
 import { platformModule } from './models/index.js';
 
 const DATE_TYPE = 1082;
+const DATE_ARRAY_TYPE = 1182;
+const TEXT_ARRAY_TYPE = 1009;
 
 let databases = null;
 
+// pg's pool reports that it has ended while its connections are still closing.
+// Dropping the database then would kill them, which raises an uncaught error.
+function waitForConnections(handle) {
+  const pool = handle.db.$pool;
+  const open = new Set();
+  pool.on('connect', client => open.add(client));
+  pool.on('remove', client => open.delete(client));
+  const close = handle.close.bind(handle);
+  handle.close = async () => {
+    await close();
+    while (open.size) await new Promise(done => pool.once('remove', done));
+  };
+}
+
 /**
  * Open one handle. It owns a connection pool, and its transactions carry the
- * given models.
+ * given models. `close()` returns once every connection has closed.
  */
 export function createHandle(url, models = {}) {
   const handle = createDb({
@@ -23,7 +39,10 @@ export function createHandle(url, models = {}) {
     auditActorResolver: currentActor,
   });
   // A date stays the string YYYY-MM-DD, so a time zone cannot shift it.
-  handle.pgp.pg.types.setTypeParser(DATE_TYPE, value => value);
+  const { types } = handle.pgp.pg;
+  types.setTypeParser(DATE_TYPE, value => value);
+  types.setTypeParser(DATE_ARRAY_TYPE, types.getTypeParser(TEXT_ARRAY_TYPE));
+  waitForConnections(handle);
   return handle;
 }
 

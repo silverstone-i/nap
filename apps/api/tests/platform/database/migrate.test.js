@@ -137,6 +137,38 @@ describe('migrateDatabases', () => {
     expect(ok).toBe(true);
   });
 
+  it('revokes privileges nap_app should not have', async () => {
+    await run();
+    const owner = databases.owner(databases.names.shard1);
+    await owner.none('GRANT UPDATE, DELETE ON events TO nap_app');
+    await owner.none('GRANT TRUNCATE ON bills TO PUBLIC');
+    await run();
+    const privileges = await owner.one(
+      `SELECT has_table_privilege('nap_app', 'events', 'UPDATE, DELETE') AS events,
+              has_table_privilege('nap_app', 'bills', 'TRUNCATE') AS truncate,
+              has_table_privilege('nap_app', 'events', 'INSERT') AS insert`
+    );
+    expect(privileges).toEqual({
+      events: false,
+      truncate: false,
+      insert: true,
+    });
+  });
+
+  it.each([
+    [
+      'a wrong tenant_isolation policy',
+      'ALTER POLICY tenant_isolation ON bills USING (true)',
+    ],
+    ['a second policy', 'CREATE POLICY extra ON bills USING (true)'],
+  ])('refuses %s', async (_case, change) => {
+    await run();
+    await databases.owner(databases.names.shard1).none(change);
+    expect(await failure(run())).toMatch(
+      /Shard 1 was not migrated.*Table bills must have no policy except/
+    );
+  });
+
   it('refuses an edited table schema', async () => {
     await run();
     const edited = {

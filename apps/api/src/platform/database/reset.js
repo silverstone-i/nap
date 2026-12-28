@@ -13,7 +13,10 @@ import {
 } from './local-server.js';
 import { migrateDatabases } from './migrate.js';
 
-const port = url => new URL(url).port || '5432';
+const serverOf = url => {
+  const { hostname, port } = new URL(url);
+  return `${hostname}:${port || '5432'}`;
+};
 
 /**
  * Drop the development databases, if they exist, then create and migrate them.
@@ -33,9 +36,9 @@ export async function resetDatabases(env, options) {
   ];
   const names = urls.map(([variable, url]) => {
     requireLocal(variable, url);
-    if (port(url) !== port(serverUrl))
+    if (serverOf(url) !== serverOf(serverUrl))
       throw new Error(
-        `${variable} and NAP_TEST_DATABASE_URL must point to the same server`
+        `${variable} and NAP_TEST_DATABASE_URL must use the same host and port`
       );
     const name = decodeURIComponent(new URL(url).pathname.slice(1));
     if (!/^nap_(?!test_)/.test(name))
@@ -44,6 +47,11 @@ export async function resetDatabases(env, options) {
       );
     return name;
   });
+  const repeated = names.findIndex((name, i) => names.indexOf(name) !== i);
+  if (repeated !== -1)
+    throw new Error(
+      `${urls[repeated][0]} names the same database as another variable`
+    );
 
   const server = await openLocalServer(serverUrl);
   try {

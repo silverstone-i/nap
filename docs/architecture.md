@@ -471,11 +471,11 @@ shard. Use measured load and recovery time to decide when to add a shard.
 transaction, the command runs one step in `platform/` over every table in it except `pg-schemata`'s migration
 tracking, which only `nap_owner` uses. It:
 
-1. Grants `nap_app` the right to read and change rows, and nothing more. On
-   `events` it grants only insert and select.
+1. Grants `nap_app` the right to read and change rows, and revokes anything
+   more. On `events` it grants only insert and select.
 2. On a shard, enables RLS and creates the policy on each tenant-owned table:
    every table of a `tenant` module, and `platform/`'s own tables.
-3. Stops if one of those tables has no `tenant_id`.
+3. Stops if one of those tables has no `tenant_id`, or has any other policy.
 4. Attaches the event log trigger; see [Event log](#event-log).
 5. Attaches the posted-record trigger to each table with a `posted_at`
    column; see [Posted records](#posted-records).

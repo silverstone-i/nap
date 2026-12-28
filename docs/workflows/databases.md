@@ -114,7 +114,8 @@ production. Before changing a database, `db:migrate` checks that:
 
 `openDatabases(config, modules)` opens one `nap_app` handle for the platform
 database and one per shard, with the models of the modules in its scope. Each pool keeps the `pg` default of 10 connections, and waits at
-most 5 seconds for one. `closeDatabases()` ends them.
+most 5 seconds for one. `closeDatabases()` ends them and waits for every
+connection to close.
 
 Code outside `platform/` never receives a handle. It receives a transaction from
 one of two functions:
@@ -141,7 +142,7 @@ that end with the transaction:
 - Models fill `created_by` and `updated_by` from the same context. `pg-schemata`
   asks for the actor through a function without arguments, so the context is
   also held in Node's `AsyncLocalStorage` while the transaction runs.
-- A `date` column is read as a string. See
+- A `date` or `date[]` value is read as a string or strings. See
   [Times and dates](../conventions.md#times-and-dates).
 
 **How a request selects a handle.** Slices 2 to 5 add the parts around this path.
@@ -223,14 +224,16 @@ until `db:reset` is run.
 
 ### The isolation step
 
-Each action reads the catalog first and changes only what is missing. A run with
+Each action reads the catalog first and changes only what is wrong. A run with
 nothing to do takes no locks on the tables.
 
 | Applies to                       | Action                                                                        |
 | -------------------------------- | ----------------------------------------------------------------------------- |
 | Every table except `events`      | Grant `nap_app` select, insert, update, and delete                            |
 | `events`                         | Grant `nap_app` select and insert                                             |
+| Every table                      | Revoke any other table privilege from `nap_app` and `PUBLIC`                  |
 | Every table on a shard           | Stop if `tenant_id uuid NOT NULL` is missing; enable RLS and add the policy   |
+| Every table on a shard           | Stop if the policy differs from NAP's or the table has another policy         |
 | All but `platform/`'s own tables | Attach `record_event()`, after each insert, update, or delete                 |
 | Tables with `posted_at`          | Attach `refuse_posted_change()`, before each update or delete of a posted row |
 
@@ -249,8 +252,8 @@ the local machine.
 3. Create the development databases, owned by `nap_owner`, and migrate them.
 
 Before the first drop, it checks that every `nap_owner` variable points to the
-same local server and names a database that starts with `nap_`, but not
-`nap_test_`. It leaves every other database on the server alone. The tests create and drop
+same local host and port as `NAP_TEST_DATABASE_URL`, and names a different
+database that starts with `nap_`, but not `nap_test_`. It leaves every other database on the server alone. The tests create and drop
 their own; see [Tests](#tests).
 
 ## Running a step once
@@ -332,6 +335,7 @@ has a parent and a child table, a `posted_at` column, and a `_hash` column.
     finishes.
   - A table without `tenant_id` rolls back the whole run on that shard.
   - A table added later gets its grants, policy, and triggers.
+  - Extra privileges are revoked, and a wrong or additional policy is refused.
   - An edited table schema is refused.
   - Each failed role check stops the run.
 - Event log: values before and after are right, sensitive columns are absent, and
@@ -339,7 +343,7 @@ has a parent and a child table, a `posted_at` column, and a `_hash` column.
 - Posted records: neither role can update or delete one.
 - Steps: every row of the table in [Running a step once](#running-a-step-once),
   on the platform and on a shard.
-- Reset and configuration: reset refuses a remote host, and an error about a
+- Reset and configuration: reset refuses a remote host or a repeated database, and an error about a
   connection variable never contains its value.
 - Schema rules, read from the migrated databases so that they cover later modules
   too:

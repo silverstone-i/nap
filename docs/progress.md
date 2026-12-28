@@ -83,11 +83,12 @@ Work on one slice at a time, in this order.
 
 ## Checks
 
-Slice 1 code, 2026-12-27, on PostgreSQL 19.0.
+Slice 1 code, 2026-12-28, on PostgreSQL 19.0.
 
 - Lint, formatting, license, and build checks passed.
-- All 79 tests passed, 76 of them for `apps/api`.
+- All 85 tests passed, 82 of them for `apps/api`.
 - `db:reset` and `db:migrate` ran on a throwaway server with passwords turned on.
 - Breaking the policy, the sensitive-column filter, the step retry, the schema
   hash, and the tenant setting on purpose each made tests fail.
-- The CI changes have not run yet.
+- The first CI run failed because connections were still closing when the tests
+  dropped their databases. Closing a handle now waits for them.
