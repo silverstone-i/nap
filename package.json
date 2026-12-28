@@ -3,11 +3,18 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "license": "AGPL-3.0-or-later",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "db:migrate": "node --env-file-if-exists=.env.migrate apps/api/src/scripts/db-migrate.js",
+    "db:reset": "node --env-file-if-exists=.env.migrate apps/api/src/scripts/db-reset.js",
+    "build": "npm run build --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

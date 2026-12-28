@@ -2,15 +2,7 @@
 
 ## Next
 
-Write `docs/workflows/databases.md` for slice 1 and stop for approval.
-Cover the following topics.
-
-- Workspace setup and the [slice 1 tooling](#tooling-by-slice).
-- The platform database and two shards, their development names, and
-  connection variables.
-- PostgreSQL roles, connection handles, and how requests select a handle.
-- Migration, reset, isolation, and completed-step tracking.
-- Database tests and cleanup.
+Write the page for slice 2, the module framework, and stop for approval.
 
 ## Slices
 
@@ -18,7 +10,7 @@ Work on one slice at a time, in this order.
 
 | #   | Slice                                                      | Status      |
 | --- | ---------------------------------------------------------- | ----------- |
-| 1   | Databases, migrations, and isolation                       | Not started |
+| 1   | Databases, migrations, and isolation                       | Done        |
 | 2   | Module framework                                           | Not started |
 | 3   | Reference data and bootstrap                               | Not started |
 | 4   | Sign-in and sessions                                       | Not started |
@@ -76,9 +68,6 @@ Work on one slice at a time, in this order.
 
 ## Tooling by slice
 
-- Slice 1 (`apps/api`) adds npm workspaces, per-workspace tests, the build
-  script, a CI build step, and a temporary PostgreSQL service for CI database
-  tests.
 - The slice that creates `apps/web` adds React lint rules and restricts
   table library imports to `ui/` with ESLint's `no-restricted-imports`.
 
@@ -89,9 +78,14 @@ Work on one slice at a time, in this order.
 
 ## Checks
 
-Documentation cleanup, 2026-12-26. Clarified the branch rules for pull
-requests and removed duplicate instructions and project history.
+Slice 1 code, 2026-12-28, on PostgreSQL 19.0.
 
-- Lint, formatting, and license checks passed.
-- All 3 tests passed. There is no build script yet.
-- Local documentation links and heading anchors resolved.
+- Lint, formatting, license, and build checks passed.
+- All 101 tests passed, 98 of them for `apps/api`.
+- `db:migrate` found the development databases up to date.
+
+These ran on 2026-12-27, before the review fixes, and have not been repeated:
+
+- `db:reset` and `db:migrate` ran on a throwaway server with passwords turned on.
+- Breaking the policy, the sensitive-column filter, the step retry, the schema
+  hash, and the tenant setting on purpose each made tests fail.

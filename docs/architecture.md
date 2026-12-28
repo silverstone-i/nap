@@ -125,10 +125,10 @@ the person or organization each stands for from that tenant's shard.
 
 NAP uses two PostgreSQL roles.
 
-| Role        | Used by             | May                                                             |
-| ----------- | ------------------- | --------------------------------------------------------------- |
-| `nap_owner` | The migrate command | Own the tables, change the schema, define policies and triggers |
-| `nap_app`   | The API             | Read and change rows                                            |
+| Role        | Used by             | May                                                                           |
+| ----------- | ------------------- | ----------------------------------------------------------------------------- |
+| `nap_owner` | The migrate command | Own the databases and tables, change the schema, define policies and triggers |
+| `nap_app`   | The API             | Read and change rows                                                          |
 
 `nap_app` owns nothing and has `NOBYPASSRLS`, so a fault in request handling
 cannot drop a table, alter a policy, or read past one. The web process never
@@ -286,6 +286,7 @@ apps/api/src/
     routes.js
   application/       work that spans modules
   platform/          database, sessions, authorization, HTTP
+  lib/               constants and plain functions any API code can import
   scripts/           operator commands
 apps/api/tests/      mirrors apps/api/src/
 apps/web/src/
@@ -459,22 +460,27 @@ shard. Use measured load and recovery time to decide when to add a shard.
   `nap_owner`. Each database records what it has applied, so running the command
   again finishes a run that stopped partway.
 - `pg-schemata` records a hash of each applied migration and refuses to run if
-  one has changed. Until the first release, a module's first migration is
+  one has changed. The hash misses an edit to a table's schema object, so NAP
+  puts a hash of those objects in the migration's description, which it covers.
+  Until the first release, a module's first migration is
   edited in place, so `npm run db:reset` drops and recreates the development
-  and test databases, platform and shards, instead of migrating forward.
+  databases, platform and shards, instead of migrating forward. The tests
+  create and drop their own databases.
 
-**The isolation step.** After a database's migrations, the same command runs one
-step in `platform/` over every table in it except `pg-schemata`'s migration
-tracking, which only `nap_owner` uses. It:
+**The isolation step.** After a database's migrations, and in the same
+transaction, the command runs one step in `platform/`. It covers every table in
+the database except `pg-schemata`'s migration tracking, which only `nap_owner`
+uses. It:
 
-1. Grants `nap_app` the right to read and change rows, and nothing more. On
-   `events` it grants only insert and select.
+1. Grants `nap_app` the right to read and change rows, and revokes anything
+   more. On `events` it grants only insert and select.
 2. On a shard, enables RLS and creates the policy on each tenant-owned table:
    every table of a `tenant` module, and `platform/`'s own tables.
-3. Stops if one of those tables has no `tenant_id`.
+3. Stops if one of those tables has no `tenant_id` or has any other policy.
 4. Attaches the event log trigger; see [Event log](#event-log).
 5. Attaches the posted-record trigger to each table with a `posted_at`
    column; see [Posted records](#posted-records).
+6. In any database, stops if either trigger is disabled or altered.
 
 Because the step looks at the tables that exist, not at what each migration
 remembered to do, a new table cannot miss isolation, the event log, or the
@@ -487,6 +493,8 @@ posted-record rule.
 - Every database has an `events` table, written by one trigger function.
 - On a shard, `events` is tenant-owned, so the API reads and writes only the
   current tenant's events.
+- The trigger function runs with the rights of the role making the change, so a
+  shard's policy also covers the event.
 - An event takes the tenant named on the changed row. On the platform, a row
   that names none, such as a login, gives its event Napsoft's tenant.
 - The actor, the request ID, and the support session, if any, come from
@@ -510,9 +518,9 @@ credit it.
 
 ### Secrets and configuration
 
-- One Zod schema in `platform/` reads the environment at startup and names
-  each variable that is missing or malformed. The API refuses to start
-  without them.
+- `platform/` checks the environment at startup with Zod and names the first
+  variable that is missing or malformed. The API refuses to start until it is
+  fixed.
 - Values encrypted at rest use AES-256-GCM under `NAP_ENCRYPTION_KEY`: bucket
   secrets and tax IDs. The ciphertext starts with a key version, so the key
   can be changed later.

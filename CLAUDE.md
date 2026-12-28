@@ -44,3 +44,6 @@ Before designing a table or a write, read [Databases](docs/architecture.md#datab
 5. Check the page against the code and correct any differences. Meet the
    [completion criteria](docs/requirements.md#how-to-work) before starting
    another slice.
+6. `/nap-ship pr done` means the slice is finished. Before committing, mark it
+   Done in `docs/progress.md` and set Next to the following slice. Without
+   `done`, leave the slice's status alone and set Next to its remaining work.
