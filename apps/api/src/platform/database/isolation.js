@@ -10,6 +10,16 @@ const TENANT = `NULLIF(current_setting('nap.tenant_id', true), '')::uuid`;
 // The policy's expression as PostgreSQL prints it back from the catalog.
 const STORED_POLICY = `(tenant_id = (NULLIF(current_setting('nap.tenant_id'::text, true), ''::text))::uuid)`;
 
+// Each trigger is written the way PostgreSQL prints it back from the catalog, so
+// the same text creates it and checks it. %I is the table's name.
+const TRIGGERS = {
+  record_event: `CREATE TRIGGER record_event AFTER INSERT OR DELETE OR UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.record_event()`,
+  refuse_posted_change: `CREATE TRIGGER refuse_posted_change BEFORE DELETE OR UPDATE ON public.%I FOR EACH ROW WHEN ((old.posted_at IS NOT NULL)) EXECUTE FUNCTION public.refuse_posted_change()`,
+};
+
+// PostgreSQL prints a function's schema only when it is not on the search path.
+const withoutSchema = sql => sql.replaceAll('public.', '');
+
 // The table is named with its schema so that a temporary table called events
 // cannot receive the event instead. The function runs with the rights of the
 // role making the change, so a shard's policy also covers the event.
@@ -69,8 +79,14 @@ const TABLES = `
                       AND pg_get_expr(polqual, polrelid) IS NOT DISTINCT FROM $1
                       AND pg_get_expr(polwithcheck, polrelid) IS NOT DISTINCT FROM $1
                FROM pg_policy WHERE polrelid = c.oid) AS policies_match,
+         (SELECT coalesce(jsonb_object_agg(tgname, pg_get_triggerdef(oid))
+                            FILTER (WHERE tgenabled = 'O'), '{}')
+          FROM pg_trigger
+          WHERE tgrelid = c.oid AND NOT tgisinternal) AS enabled_triggers,
          ARRAY(SELECT tgname::text FROM pg_trigger
                WHERE tgrelid = c.oid AND NOT tgisinternal) AS triggers,
+         format($2, c.relname) AS record_event,
+         format($3, c.relname) AS refuse_posted_change,
          EXISTS (SELECT 1 FROM pg_attribute
                  WHERE attrelid = c.oid AND attname = 'tenant_id'
                    AND atttypid = 'uuid'::regtype AND attnotnull
@@ -84,6 +100,18 @@ const TABLES = `
     AND c.relname <> 'schema_migrations'
   ORDER BY c.relname`;
 
+async function attachTrigger(tx, table, trigger) {
+  if (!table.triggers.includes(trigger)) {
+    await tx.none(table[trigger]);
+    return;
+  }
+  const current = table.enabled_triggers[trigger] ?? '';
+  if (withoutSchema(current) !== withoutSchema(table[trigger]))
+    throw new Error(
+      `Trigger ${trigger} on table ${table.name} is disabled or is not NAP's`
+    );
+}
+
 /**
  * Add the grants, policies, and triggers that a database's tables are missing,
  * and revoke any other privilege `nap_app` has on them. It reads the catalog
@@ -92,11 +120,16 @@ const TABLES = `
  * @param tx A `nap_owner` transaction.
  * @param {'global' | 'tenant'} scope `tenant` for a shard.
  * @throws If a table on a shard has no `tenant_id uuid NOT NULL`, or has a
- * policy other than the one this step creates.
+ * policy or a version of these triggers other than the one this step creates.
  */
 export async function isolateTables(tx, scope) {
   await tx.none(FUNCTIONS);
-  for (const table of await tx.any(TABLES, [STORED_POLICY])) {
+  const tables = await tx.any(TABLES, [
+    STORED_POLICY,
+    TRIGGERS.record_event,
+    TRIGGERS.refuse_posted_change,
+  ]);
+  for (const table of tables) {
     const { name } = table;
     if (scope === 'tenant' && !table.has_tenant)
       throw new Error(`Table ${name} needs a tenant_id uuid NOT NULL column`);
@@ -137,24 +170,9 @@ export async function isolateTables(tx, scope) {
         );
     }
 
-    if (
-      !PLATFORM_TABLES.includes(name) &&
-      !table.triggers.includes('record_event')
-    )
-      await tx.none(
-        `CREATE TRIGGER record_event
-           AFTER INSERT OR UPDATE OR DELETE ON public.$1:name
-           FOR EACH ROW EXECUTE FUNCTION public.record_event()`,
-        [name]
-      );
-
-    if (table.can_be_posted && !table.triggers.includes('refuse_posted_change'))
-      await tx.none(
-        `CREATE TRIGGER refuse_posted_change
-           BEFORE UPDATE OR DELETE ON public.$1:name
-           FOR EACH ROW WHEN (OLD.posted_at IS NOT NULL)
-           EXECUTE FUNCTION public.refuse_posted_change()`,
-        [name]
-      );
+    if (!PLATFORM_TABLES.includes(name))
+      await attachTrigger(tx, table, 'record_event');
+    if (table.can_be_posted)
+      await attachTrigger(tx, table, 'refuse_posted_change');
   }
 }

@@ -72,7 +72,9 @@ and each has a committed example to copy.
 | `.env`         | The API, from slice 2           | The `nap_app` variables                            |
 | `.env.migrate` | `db:migrate`, `db:reset`, tests | The `nap_owner` variables, `NAP_TEST_DATABASE_URL` |
 
-The API refuses to start if its environment has a `nap_owner` variable.
+The API refuses to start if its environment has a `nap_owner` variable, or if one
+of its own URLs logs in as any role but `nap_app`. `nap_owner` owns the tables,
+so the tenant policy does not apply to it.
 
 ### Choosing the local server
 
@@ -107,8 +109,8 @@ passwords. Development and test servers use the role's name as its password.
 production. Before changing a database, `db:migrate` checks that:
 
 - it is connected as `nap_owner`, which owns the database;
-- `nap_app` exists, is not a superuser, lacks `BYPASSRLS`, and is not a member
-  of `nap_owner`.
+- `nap_app` exists, is not a superuser, lacks `BYPASSRLS`, `CREATEDB`,
+  `CREATEROLE`, and `REPLICATION`, and is not a member of any role.
 
 ## Handles and transactions
 
@@ -234,6 +236,7 @@ nothing to do takes no locks on the tables.
 | Every table                      | Revoke any other table privilege from `nap_app` and `PUBLIC`                  |
 | Every table on a shard           | Stop if `tenant_id uuid NOT NULL` is missing; enable RLS and add the policy   |
 | Every table on a shard           | Stop if the policy differs from NAP's or the table has another policy         |
+| Tables with either trigger       | Stop if the trigger is disabled or differs from NAP's                         |
 | All but `platform/`'s own tables | Attach `record_event()`, after each insert, update, or delete                 |
 | Tables with `posted_at`          | Attach `refuse_posted_change()`, before each update or delete of a posted row |
 
@@ -335,7 +338,8 @@ has a parent and a child table, a `posted_at` column, and a `_hash` column.
     finishes.
   - A table without `tenant_id` rolls back the whole run on that shard.
   - A table added later gets its grants, policy, and triggers.
-  - Extra privileges are revoked, and a wrong or additional policy is refused.
+  - Extra privileges are revoked, and a wrong or additional policy or a
+    disabled or different trigger is refused.
   - An edited table schema is refused.
   - Each failed role check stops the run.
 - Event log: values before and after are right, sensitive columns are absent, and

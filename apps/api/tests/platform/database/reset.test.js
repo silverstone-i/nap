@@ -30,17 +30,17 @@ describe('resetDatabases', () => {
     [
       'a remote database',
       'NAP_SHARD_1_OWNER_DATABASE_URL',
-      'postgres://u:hunter2@db.example.com/nap_shard_1',
+      'postgres://nap_owner:hunter2@db.example.com/nap_shard_1',
     ],
     [
       'a second server',
       'NAP_SHARD_1_OWNER_DATABASE_URL',
-      'postgres://u:hunter2@localhost:5999/nap_shard_1',
+      'postgres://nap_owner:hunter2@localhost:5999/nap_shard_1',
     ],
     [
       'another name for this machine',
       'NAP_SHARD_1_OWNER_DATABASE_URL',
-      'postgres://u:hunter2@127.0.0.1:5432/nap_shard_1',
+      'postgres://nap_owner:hunter2@127.0.0.1:5432/nap_shard_1',
     ],
     [
       'a database named twice',

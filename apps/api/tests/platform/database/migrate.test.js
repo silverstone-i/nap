@@ -169,6 +169,27 @@ describe('migrateDatabases', () => {
     );
   });
 
+  it.each([
+    ['disabled', 'ALTER TABLE bills DISABLE TRIGGER record_event'],
+    [
+      'different',
+      `CREATE OR REPLACE TRIGGER record_event AFTER INSERT ON bills
+         FOR EACH ROW EXECUTE FUNCTION record_event()`,
+    ],
+    [
+      'calling another function',
+      `CREATE OR REPLACE TRIGGER record_event
+         AFTER INSERT OR UPDATE OR DELETE ON bills
+         FOR EACH ROW EXECUTE FUNCTION refuse_posted_change()`,
+    ],
+  ])('refuses a trigger that is %s', async (_case, change) => {
+    await run();
+    await databases.owner(databases.names.shard1).none(change);
+    expect(await failure(run())).toMatch(
+      /Shard 1 was not migrated.*Trigger record_event on table bills/
+    );
+  });
+
   it('refuses an edited table schema', async () => {
     await run();
     const edited = {
@@ -214,8 +235,16 @@ describe('role checks', () => {
     [
       'a member of nap_owner',
       'GRANT nap_owner TO nap_app',
-      /not be a member of nap_owner/,
+      /not be a member of another role/,
     ],
+    [
+      'a member of a built-in role',
+      'GRANT pg_write_all_data TO nap_app',
+      /not be a member of another role/,
+    ],
+    ['CREATEDB', 'ALTER ROLE nap_app CREATEDB', /not have CREATEDB/],
+    ['CREATEROLE', 'ALTER ROLE nap_app CREATEROLE', /not have CREATEROLE/],
+    ['REPLICATION', 'ALTER ROLE nap_app REPLICATION', /not have REPLICATION/],
   ])('refuses %s', async (_case, change, message) => {
     const superuser = new URL(databases.serverUrl);
     superuser.pathname = `/${databases.names.platform}`;

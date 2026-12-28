@@ -8,6 +8,8 @@ import { readAppConfig, readOwnerConfig } from '../../src/platform/config.js';
 
 const URL_1 = 'postgres://nap_app:hunter2@localhost:5432/nap_platform';
 const URL_2 = 'postgres://nap_app:hunter2@localhost:5432/nap_shard_1';
+const OWNER_1 = URL_1.replace('nap_app', 'nap_owner');
+const OWNER_2 = URL_2.replace('nap_app', 'nap_owner');
 const env = {
   NAP_PLATFORM_DATABASE_URL: URL_1,
   NAP_SHARD_1_DATABASE_URL: URL_2,
@@ -59,6 +61,20 @@ describe('readAppConfig', () => {
   });
 
   it.each([
+    ['nap_owner on the platform', 'NAP_PLATFORM_DATABASE_URL', OWNER_1],
+    ['nap_owner on a shard', 'NAP_SHARD_1_DATABASE_URL', OWNER_2],
+    [
+      'a login in the query string',
+      'NAP_SHARD_1_DATABASE_URL',
+      `${URL_2}?user=nap_owner`,
+    ],
+  ])('refuses %s under an API variable', (_case, name, value) => {
+    expect(messageFrom(() => readAppConfig({ ...env, [name]: value }))).toBe(
+      `${name} must log in as nap_app`
+    );
+  });
+
+  it.each([
     'hunter2',
     'mysql://nap_app:hunter2@localhost/nap',
     'postgres://nap_app:hunter2@localhost',
@@ -75,9 +91,21 @@ describe('readOwnerConfig', () => {
   it('reads only the nap_owner variables', () => {
     const config = readOwnerConfig({
       ...env,
-      NAP_PLATFORM_OWNER_DATABASE_URL: URL_1,
-      NAP_SHARD_3_OWNER_DATABASE_URL: URL_2,
+      NAP_PLATFORM_OWNER_DATABASE_URL: OWNER_1,
+      NAP_SHARD_3_OWNER_DATABASE_URL: OWNER_2,
     });
     expect([...config.shards.keys()]).toEqual([3]);
+  });
+
+  it('refuses another login', () => {
+    const message = messageFrom(() =>
+      readOwnerConfig({
+        NAP_PLATFORM_OWNER_DATABASE_URL: OWNER_1,
+        NAP_SHARD_1_OWNER_DATABASE_URL: URL_2,
+      })
+    );
+    expect(message).toBe(
+      'NAP_SHARD_1_OWNER_DATABASE_URL must log in as nap_owner'
+    );
   });
 });

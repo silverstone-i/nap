@@ -2,9 +2,7 @@
 
 ## Next
 
-Review the code for slice 1 against
-[Databases, migrations, and isolation](workflows/databases.md). Once it is
-merged, write the page for slice 2, the module framework, and stop for approval.
+Write the page for slice 2, the module framework, and stop for approval.
 
 ## Slices
 
@@ -12,7 +10,7 @@ Work on one slice at a time, in this order.
 
 | #   | Slice                                                      | Status      |
 | --- | ---------------------------------------------------------- | ----------- |
-| 1   | Databases, migrations, and isolation                       | In review   |
+| 1   | Databases, migrations, and isolation                       | Done        |
 | 2   | Module framework                                           | Not started |
 | 3   | Reference data and bootstrap                               | Not started |
 | 4   | Sign-in and sessions                                       | Not started |
@@ -86,7 +84,7 @@ Work on one slice at a time, in this order.
 Slice 1 code, 2026-12-28, on PostgreSQL 19.0.
 
 - Lint, formatting, license, and build checks passed.
-- All 85 tests passed, 82 of them for `apps/api`.
+- All 96 tests passed, 93 of them for `apps/api`.
 - `db:reset` and `db:migrate` ran on a throwaway server with passwords turned on.
 - Breaking the policy, the sensitive-column filter, the step retry, the schema
   hash, and the tenant setting on purpose each made tests fail.

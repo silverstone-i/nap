@@ -475,7 +475,8 @@ tracking, which only `nap_owner` uses. It:
    more. On `events` it grants only insert and select.
 2. On a shard, enables RLS and creates the policy on each tenant-owned table:
    every table of a `tenant` module, and `platform/`'s own tables.
-3. Stops if one of those tables has no `tenant_id`, or has any other policy.
+3. Stops if one of those tables has no `tenant_id`, has any other policy, or has
+   a disabled or altered trigger.
 4. Attaches the event log trigger; see [Event log](#event-log).
 5. Attaches the posted-record trigger to each table with a `posted_at`
    column; see [Posted records](#posted-records).

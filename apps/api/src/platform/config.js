@@ -32,8 +32,20 @@ export function readDatabaseUrl(env, name) {
   return result.data;
 }
 
+// nap_owner owns the tables, so PostgreSQL would not apply the tenant policy to
+// an API that logged in as it.
+function readRoleUrl(env, name, role) {
+  const value = readDatabaseUrl(env, name);
+  const { username, searchParams } = new URL(value);
+  // A user in the query string would replace the one checked here.
+  if (username !== role || searchParams.has('user'))
+    throw new Error(`${name} must log in as ${role}`);
+  return value;
+}
+
 function readDatabases(env, owner) {
   const infix = owner ? 'OWNER_' : '';
+  const role = owner ? 'nap_owner' : 'nap_app';
   const shards = new Map();
   for (const name of Object.keys(env)) {
     if (!/^NAP_SHARD_.*DATABASE_URL$/.test(name)) continue;
@@ -43,9 +55,9 @@ function readDatabases(env, owner) {
         `${name} is not a shard variable. Use NAP_SHARD_<number>_${infix}DATABASE_URL`
       );
     if (Boolean(match[2]) === owner)
-      shards.set(Number(match[1]), readDatabaseUrl(env, name));
+      shards.set(Number(match[1]), readRoleUrl(env, name, role));
   }
-  const platform = readDatabaseUrl(env, `NAP_PLATFORM_${infix}DATABASE_URL`);
+  const platform = readRoleUrl(env, `NAP_PLATFORM_${infix}DATABASE_URL`, role);
   if (shards.size === 0)
     throw new Error(`NAP_SHARD_1_${infix}DATABASE_URL is missing`);
   return {

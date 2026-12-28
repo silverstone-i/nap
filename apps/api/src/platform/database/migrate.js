@@ -15,12 +15,13 @@ const ROLES = `
          app.rolname IS NOT NULL AS has_app,
          app.rolsuper AS app_is_superuser,
          app.rolbypassrls AS app_bypasses_rls,
-         CASE WHEN app.rolname IS NOT NULL AND owner.rolname IS NOT NULL
-              THEN pg_has_role(app.oid, owner.oid, 'MEMBER')
-         END AS app_is_owner_member
+         app.rolcreatedb AS app_creates_databases,
+         app.rolcreaterole AS app_creates_roles,
+         app.rolreplication AS app_replicates,
+         EXISTS (SELECT 1 FROM pg_auth_members
+                 WHERE member = app.oid) AS app_is_member
   FROM (SELECT) AS one
-  LEFT JOIN pg_roles app ON app.rolname = 'nap_app'
-  LEFT JOIN pg_roles owner ON owner.rolname = 'nap_owner'`;
+  LEFT JOIN pg_roles app ON app.rolname = 'nap_app'`;
 
 async function checkRoles(tx) {
   const roles = await tx.one(ROLES);
@@ -30,7 +31,11 @@ async function checkRoles(tx) {
     [!roles.has_app, 'The role nap_app does not exist'],
     [roles.app_is_superuser, 'nap_app must not be a superuser'],
     [roles.app_bypasses_rls, 'nap_app must not have BYPASSRLS'],
-    [roles.app_is_owner_member, 'nap_app must not be a member of nap_owner'],
+    [roles.app_creates_databases, 'nap_app must not have CREATEDB'],
+    [roles.app_creates_roles, 'nap_app must not have CREATEROLE'],
+    [roles.app_replicates, 'nap_app must not have REPLICATION'],
+    // It would hold that role's rights, which the isolation step cannot revoke.
+    [roles.app_is_member, 'nap_app must not be a member of another role'],
   ];
   const problem = problems.find(([found]) => found);
   if (problem) throw new Error(problem[1]);
