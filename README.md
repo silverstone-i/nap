@@ -13,6 +13,7 @@ that creates and connects to NAP's databases. The API does not start yet.
 | [Requirements](docs/requirements.md) | What NAP must do                 |
 | [Architecture](docs/architecture.md) | How it is designed               |
 | [Conventions](docs/conventions.md)   | The rules for writing its code   |
+| [Workflows](docs/workflows/)         | How shared infrastructure works  |
 | [Progress](docs/progress.md)         | What is done and what comes next |
 
 ## Development
@@ -52,6 +53,10 @@ Homebrew, EDB, and other installs work if the server is version 19 and you have
 a superuser login. NAP creates its own roles and databases there, all with names
 starting with `nap_`.
 
+Both `npm run db:reset` and `npm test` set the passwords of `nap_owner` and
+`nap_app` to the role's name. `npm test` also drops any database starting with
+`nap_test_` that does not belong to a current test file.
+
 1. Find your superuser URL. Use your server's port, which may not be 5432 if you
    run more than one version.
 
@@ -79,7 +84,8 @@ starting with `nap_`.
 
 2. If you do not use the Docker server on port 5432, change the port in every
    URL in both files. For a server you already run, also set
-   `NAP_TEST_DATABASE_URL` to your superuser URL.
+   `NAP_TEST_DATABASE_URL` to your superuser URL. Write the host the same way in
+   every URL: `db:reset` refuses a mix of `localhost` and `127.0.0.1`.
 3. Create NAP's [databases](docs/architecture.md#databases).
 
    ```sh

@@ -468,18 +468,19 @@ shard. Use measured load and recovery time to decide when to add a shard.
   create and drop their own databases.
 
 **The isolation step.** After a database's migrations, and in the same
-transaction, the command runs one step in `platform/` over every table in it except `pg-schemata`'s migration
-tracking, which only `nap_owner` uses. It:
+transaction, the command runs one step in `platform/`. It covers every table in
+the database except `pg-schemata`'s migration tracking, which only `nap_owner`
+uses. It:
 
 1. Grants `nap_app` the right to read and change rows, and revokes anything
    more. On `events` it grants only insert and select.
 2. On a shard, enables RLS and creates the policy on each tenant-owned table:
    every table of a `tenant` module, and `platform/`'s own tables.
-3. Stops if one of those tables has no `tenant_id`, has any other policy, or has
-   a disabled or altered trigger.
+3. Stops if one of those tables has no `tenant_id` or has any other policy.
 4. Attaches the event log trigger; see [Event log](#event-log).
 5. Attaches the posted-record trigger to each table with a `posted_at`
    column; see [Posted records](#posted-records).
+6. In any database, stops if either trigger is disabled or altered.
 
 Because the step looks at the tables that exist, not at what each migration
 remembered to do, a new table cannot miss isolation, the event log, or the
@@ -517,9 +518,9 @@ credit it.
 
 ### Secrets and configuration
 
-- One Zod schema in `platform/` reads the environment at startup and names
-  each variable that is missing or malformed. The API refuses to start
-  without them.
+- `platform/` checks the environment at startup with Zod and names the first
+  variable that is missing or malformed. The API refuses to start until it is
+  fixed.
 - Values encrypted at rest use AES-256-GCM under `NAP_ENCRYPTION_KEY`: bucket
   secrets and tax IDs. The ciphertext starts with a key version, so the key
   can be changed later.

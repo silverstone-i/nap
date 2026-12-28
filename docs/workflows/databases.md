@@ -74,25 +74,18 @@ and each has a committed example to copy.
 
 The API refuses to start if its environment has a `nap_owner` variable, or if one
 of its own URLs logs in as any role but `nap_app`. `nap_owner` owns the tables,
-so the tenant policy does not apply to it. No connection variable may set `user`,
-`host`, or `port` in its query string, because `pg` would use those instead of the
-parts that NAP checks.
+so the tenant policy does not apply to it. The migrate command's URLs must log in
+as `nap_owner`. No connection variable may set `user`, `host`, or `port` in its
+query string, because `pg` would use those instead of the parts that NAP checks.
 
 ### Choosing the local server
 
-New developers use the Docker server. A developer who already runs PostgreSQL 19,
-from Homebrew or EDB for example, can use that instead. The
-[README](../../README.md#postgresql) covers both.
+The [README](../../README.md#postgresql) covers setup with Docker or with a
+PostgreSQL 19 server you already run. No code or command depends on how PostgreSQL
+was installed.
 
-- The two files decide which server is used. No code or command depends on how
-  PostgreSQL was installed.
-- The examples hold the Docker values. For another server, change the host and
-  port in every URL, and the login in `NAP_TEST_DATABASE_URL`.
 - `NAP_TEST_DATABASE_URL` is a superuser login to the server's `postgres`
-  database. It is not itself a test database; `db:reset` and the tests use it to
-  create theirs.
-- `db:reset` creates the development databases on either server. Nobody creates
-  one by hand.
+  database. `db:reset` and the tests use it to create their roles and databases.
 - `db:reset` and the tests stop if the server is not version 19. A machine with
   two versions has them on different ports, and the wrong one is easy to reach.
 
@@ -117,9 +110,9 @@ production. Before changing a database, `db:migrate` checks that:
 ## Handles and transactions
 
 `openDatabases(config, modules)` opens one `nap_app` handle for the platform
-database and one per shard, with the models of the modules in its scope. Each pool keeps the `pg` default of 10 connections, and waits at
-most 5 seconds for one. `closeDatabases()` ends them and waits for every
-connection to close.
+database and one per shard, with the models of the modules in its scope. Each pool
+keeps the `pg` default of 10 connections, and waits at most 5 seconds for one.
+`closeDatabases()` ends them and waits for every connection to close.
 
 Code outside `platform/` never receives a handle. It receives a transaction from
 one of two functions:
@@ -169,19 +162,22 @@ and have the same policy as any other table.
 One row for each inserted, updated, or deleted row. The change and its event
 commit together or not at all.
 
-| Column               | Type            | Holds                                         |
-| -------------------- | --------------- | --------------------------------------------- |
-| `tenant_id`          | `uuid NOT NULL` | The tenant named on the changed row           |
-| `action`             | `text NOT NULL` | `INSERT`, `UPDATE`, or `DELETE`               |
-| `table_name`         | `text NOT NULL` | The changed table                             |
-| `record_id`          | `uuid NOT NULL` | The changed row's `id`                        |
-| `before_values`      | `jsonb`         | The row before the change; null for an insert |
-| `after_values`       | `jsonb`         | The row after the change; null for a delete   |
-| `request_id`         | `uuid`          | The request; null for a command               |
-| `support_session_id` | `uuid`          | The support session, if any                   |
+| Column               | Type            | Holds                                          |
+| -------------------- | --------------- | ---------------------------------------------- |
+| `tenant_id`          | `uuid NOT NULL` | The tenant named on the changed row; see below |
+| `action`             | `text NOT NULL` | `INSERT`, `UPDATE`, or `DELETE`                |
+| `table_name`         | `text NOT NULL` | The changed table                              |
+| `record_id`          | `uuid NOT NULL` | The changed row's `id`                         |
+| `before_values`      | `jsonb`         | The row before the change; null for an insert  |
+| `after_values`       | `jsonb`         | The row after the change; null for a delete    |
+| `request_id`         | `uuid`          | The request; null for a command                |
+| `support_session_id` | `uuid`          | The support session, if any                    |
 
 `created_by` is the actor and `created_at` is the time. The before and after
 values leave out every column ending in `_hash` or `_ciphertext`.
+
+On the platform, a change to a module's row that names no tenant fails, because
+its event would have none. Slice 3 gives those events Napsoft's tenant.
 
 ### `operation_steps`
 
@@ -228,8 +224,9 @@ until `db:reset` is run.
 
 ### The isolation step
 
-Each action reads the catalog first and changes only what is wrong. A run with
-nothing to do takes no locks on the tables.
+The step reads the catalog first. It adds what is missing and revokes extra
+privileges, but stops at a wrong policy or trigger. A run with nothing to do takes
+no locks on the tables.
 
 | Applies to                       | Action                                                                        |
 | -------------------------------- | ----------------------------------------------------------------------------- |
@@ -253,13 +250,13 @@ a superuser connection that production never has, and refuses any host other tha
 the local machine.
 
 1. Create the two roles, or reset their passwords.
-2. Drop the three development databases.
-3. Create the development databases, owned by `nap_owner`, and migrate them.
+2. Drop every database that a `nap_owner` variable names.
+3. Create them again, owned by `nap_owner`, and migrate them.
 
 Before the first drop, it checks that every `nap_owner` variable points to the
 same local host and port as `NAP_TEST_DATABASE_URL`, and names a different
-database that starts with `nap_`, but not `nap_test_`. It leaves every other database on the server alone. The tests create and drop
-their own; see [Tests](#tests).
+database that starts with `nap_`, but not `nap_test_`. It leaves every other
+database on the server alone.
 
 ## Running a step once
 
@@ -271,6 +268,9 @@ const records = await runStep(transaction, { operation_id, step_name }, work);
 already filled in, so it says which database the step writes to. `runStep` opens
 the transaction, inserts the step's row, runs `work(tx)`, and saves the records
 that `work` reports it created. All of it commits together.
+
+`work` returns a list of `{ table, id }`, which is empty if it created none.
+Anything but a list rolls the step back with an error.
 
 The row goes in first so that the unique key settles any race before work is
 done:
@@ -288,14 +288,14 @@ Slice 3 is the first to use it. Slice 12 adds Cancel, which inserts the
 
 ## Failures
 
-| Failure                                       | What happens                                                                |
-| --------------------------------------------- | --------------------------------------------------------------------------- |
-| A migration or the isolation step fails       | That database rolls back, and the command stops                             |
-| Two `db:migrate` runs overlap                 | The second waits for the lock, then finds nothing pending                   |
-| An applied migration or its table was edited  | The command stops before changing that database                             |
-| A role is missing or has too many rights      | The command stops before changing that database                             |
-| An event cannot be written                    | The change it records rolls back                                            |
-| A database is unreachable or its pool is full | The transaction fails after 5 seconds; slice 8 decides what the caller sees |
+| Failure                                       | What happens                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| A migration or the isolation step fails       | That database rolls back, and the command stops                              |
+| Two `db:migrate` runs overlap                 | The second waits for the lock, then finds nothing pending                    |
+| An applied migration or its table was edited  | The command stops before changing that database                              |
+| A role is missing or has too many rights      | The command stops before changing that database                              |
+| An event cannot be written                    | The change it records rolls back                                             |
+| A database is unreachable or its pool is full | The transaction fails within 5 seconds; slice 8 decides what the caller sees |
 
 ## Tests
 
@@ -305,15 +305,16 @@ host other than the local machine.
 
 **Setup and cleanup**
 
-Every test file starts with new databases that have NAP's tables and no rows.
+A test file that calls `useDatabases()` gets new databases with NAP's tables and no
+rows. The migration and handle tests ask for databases without tables.
 
 1. At the start of a run, drop the templates left by an interrupted run and any
    `nap_test_` database whose test file no longer exists. Then create the roles
    and two migrated template databases: one platform, one shard.
-2. Each test file drops any databases left from its last run, then copies the
+2. Each of those files drops any databases left from its last run, then copies the
    templates into its own platform database and two shards. They are named
    `nap_test_<file>_platform`, `_shard_1`, and `_shard_2`. Files can run in
-   parallel. The migration tests start from databases without tables.
+   parallel.
 3. A file that passes drops its databases. A file that fails keeps them and
    prints their names, so a developer can see what was written. They last until
    that file runs again.
@@ -349,10 +350,10 @@ has a parent and a child table, a `posted_at` column, and a `_hash` column.
 - Posted records: neither role can update or delete one.
 - Steps: every row of the table in [Running a step once](#running-a-step-once),
   on the platform and on a shard.
-- Reset and configuration: reset refuses a remote host or a repeated database, and an error about a
-  connection variable never contains its value.
-- Schema rules, read from the migrated databases so that they cover later modules
-  too:
+- Reset and configuration: reset refuses a remote host or a repeated database, and
+  an error about a connection variable never contains its value.
+- Schema rules, for `platform/` and each module listed in `schema-rules.test.js`. Add
+  every new module to that list:
   - Every tenant-owned table has `UNIQUE (tenant_id, id)`.
   - Every foreign key between tenant-owned tables includes `tenant_id`.
   - No column name ends in `password`, `token`, `secret`, or `tax_id`.
@@ -365,6 +366,7 @@ has a parent and a child table, a `posted_at` column, and a `_hash` column.
 | ------------------------------------------ | ---------------------------------------- |
 | Finding modules and starting the API       | Slice 2                                  |
 | The tenant directory and its shard numbers | Slice 3                                  |
+| Events for platform rows without a tenant  | Slice 3                                  |
 | Events for denied writes                   | The slice that adds the capability check |
 | Production roles, pool sizes, and `503`    | Slice 8                                  |
 | Cancel                                     | Slice 12                                 |

@@ -637,21 +637,21 @@ Write for an engineer joining the project. State what is true and why, once, in
 the document that owns it. Use short sentences, define terms, and cut anything
 the reader does not need.
 
-| Current file                 | Contents                                                                                             |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `CLAUDE.md`                  | Session rules and slice approval                                                                     |
-| `docs/requirements.md`       | Product scope, business rules, acceptance criteria, and dependencies                                 |
-| `README.md`                  | What NAP is, how to run it, and where things are                                                     |
-| `docs/architecture.md`       | The stack, databases, modules, tenant isolation, authorization, and deployment stages, with diagrams |
-| `docs/conventions.md`        | Naming, API, database, interface, and testing rules, and how to add a module                         |
-| `docs/progress.md`           | Slice order, status, check results, assumptions, and next task                                       |
-| `docs/deferred-decisions.md` | Open proposals to evaluate during slice design                                                       |
+| Current file                   | Contents                                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `CLAUDE.md`                    | Session rules and slice approval                                                                     |
+| `docs/requirements.md`         | Product scope, business rules, acceptance criteria, and dependencies                                 |
+| `README.md`                    | What NAP is, how to run it, and where things are                                                     |
+| `docs/architecture.md`         | The stack, databases, modules, tenant isolation, authorization, and deployment stages, with diagrams |
+| `docs/conventions.md`          | Naming, API, database, interface, and testing rules, and how to add a module                         |
+| `docs/progress.md`             | Slice order, status, check results, assumptions, and next task                                       |
+| `docs/deferred-decisions.md`   | Open proposals to evaluate during slice design                                                       |
+| `docs/workflows/<workflow>.md` | Shared infrastructure or cross-module work, steps, and failure handling                              |
 
-| Planned file                   | Contents                                                                |
-| ------------------------------ | ----------------------------------------------------------------------- |
-| `docs/modules/<module>.md`     | Purpose, tables, rules, states, capabilities, routes, and screens       |
-| `docs/workflows/<workflow>.md` | Shared infrastructure or cross-module work, steps, and failure handling |
-| `docs/operations.md`           | Development setup, production setup, and recovery                       |
+| Planned file               | Contents                                                          |
+| -------------------------- | ----------------------------------------------------------------- |
+| `docs/modules/<module>.md` | Purpose, tables, rules, states, capabilities, routes, and screens |
+| `docs/operations.md`       | Development setup, production setup, and recovery                 |
 
 ## Build dependencies
 

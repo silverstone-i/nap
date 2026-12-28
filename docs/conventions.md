@@ -39,8 +39,9 @@ A test fails if two modules in one database declare the same table.
 
 ## Database
 
-Raw SQL is for policies, triggers, grants, and reporting views only. It lives
-in a migration or in `platform/`.
+Raw SQL is for policies, triggers, grants, and reporting views, in a migration
+or in `platform/`. `platform/` also uses it for transaction settings, catalog
+checks, and creating roles and databases.
 
 Put an invariant in the database when a constraint can express it, and in the
 module's `rules/` otherwise.
@@ -340,9 +341,10 @@ throwaway PostgreSQL 19 service in CI. Set `NAP_TEST_DATABASE_URL` to a superuse
 connection for creating roles and databases. The
 [README](../README.md#postgresql) gives the URL for each kind of server.
 
-Each test file starts with new databases that have NAP's tables and no rows. A
-file that passes drops them. A file that fails keeps them for inspection until it
-runs again. Tests spanning tenants use one platform database and two shards.
+A test file that needs databases gets new ones with NAP's tables and no rows, or
+with no tables if it asks. A file that passes drops them. A file that fails keeps
+them for inspection until it runs again. Tests spanning tenants use one platform
+database and two shards.
 
 Each developer keeps a separate platform database and two development shards on
 the same server. Give them distinct names from the test databases.

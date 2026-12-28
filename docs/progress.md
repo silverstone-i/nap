@@ -75,9 +75,6 @@ Work on one slice at a time, in this order.
 
 - A denied write on a route that writes to several databases is recorded on
   the platform. See [Event log](architecture.md#event-log).
-- Test database names repeat between runs, so only one test run at a time can use
-  a server.
-- `npm run build` does nothing until a workspace has a build script.
 
 ## Checks
 
@@ -85,8 +82,10 @@ Slice 1 code, 2026-12-28, on PostgreSQL 19.0.
 
 - Lint, formatting, license, and build checks passed.
 - All 101 tests passed, 98 of them for `apps/api`.
+- `db:migrate` found the development databases up to date.
+
+These ran on 2026-12-27, before the review fixes, and have not been repeated:
+
 - `db:reset` and `db:migrate` ran on a throwaway server with passwords turned on.
 - Breaking the policy, the sensitive-column filter, the step retry, the schema
   hash, and the tenant setting on purpose each made tests fail.
-- The first CI run failed because connections were still closing when the tests
-  dropped their databases. Closing a handle now waits for them.
