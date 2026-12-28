@@ -28,6 +28,11 @@ describe('resetDatabases', () => {
       `${LOCAL}/postgres?host=db.example.com`,
     ],
     [
+      'a port in the query string',
+      'NAP_TEST_DATABASE_URL',
+      `${LOCAL}/postgres?port=5999`,
+    ],
+    [
       'a remote database',
       'NAP_SHARD_1_OWNER_DATABASE_URL',
       'postgres://nap_owner:hunter2@db.example.com/nap_shard_1',

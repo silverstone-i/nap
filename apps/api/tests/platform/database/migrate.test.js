@@ -142,6 +142,8 @@ describe('migrateDatabases', () => {
     const owner = databases.owner(databases.names.shard1);
     await owner.none('GRANT UPDATE, DELETE ON events TO nap_app');
     await owner.none('GRANT TRUNCATE ON bills TO PUBLIC');
+    const shard2 = databases.owner(databases.names.shard2);
+    await shard2.none('GRANT UPDATE (action) ON events TO nap_app');
     await run();
     const privileges = await owner.one(
       `SELECT has_table_privilege('nap_app', 'events', 'UPDATE, DELETE') AS events,
@@ -153,6 +155,10 @@ describe('migrateDatabases', () => {
       truncate: false,
       insert: true,
     });
+    const { column } = await shard2.one(
+      `SELECT has_any_column_privilege('nap_app', 'events', 'UPDATE') AS column`
+    );
+    expect(column).toBe(false);
   });
 
   it.each([

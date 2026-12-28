@@ -10,7 +10,11 @@ const SHARD_VARIABLE = /^NAP_SHARD_([1-9]\d*)_(OWNER_)?DATABASE_URL$/;
 const databaseUrl = z
   .string({ error: 'is missing' })
   .min(1, 'is missing')
-  .refine(isDatabaseUrl, 'is not a PostgreSQL URL that names a database');
+  .refine(isDatabaseUrl, 'is not a PostgreSQL URL that names a database')
+  .refine(
+    value => !hasOverride(value),
+    'must not set user, host, or port in its query string'
+  );
 
 function isDatabaseUrl(value) {
   if (!URL.canParse(value)) return false;
@@ -20,6 +24,13 @@ function isDatabaseUrl(value) {
     url.hostname !== '' &&
     url.pathname.length > 1
   );
+}
+
+// pg would use these instead of the parts of the URL that NAP checks.
+function hasOverride(value) {
+  if (!URL.canParse(value)) return false;
+  const { searchParams } = new URL(value);
+  return ['user', 'host', 'port'].some(name => searchParams.has(name));
 }
 
 /**
@@ -36,9 +47,7 @@ export function readDatabaseUrl(env, name) {
 // an API that logged in as it.
 function readRoleUrl(env, name, role) {
   const value = readDatabaseUrl(env, name);
-  const { username, searchParams } = new URL(value);
-  // A user in the query string would replace the one checked here.
-  if (username !== role || searchParams.has('user'))
+  if (new URL(value).username !== role)
     throw new Error(`${name} must log in as ${role}`);
   return value;
 }

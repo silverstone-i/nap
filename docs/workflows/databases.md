@@ -74,7 +74,9 @@ and each has a committed example to copy.
 
 The API refuses to start if its environment has a `nap_owner` variable, or if one
 of its own URLs logs in as any role but `nap_app`. `nap_owner` owns the tables,
-so the tenant policy does not apply to it.
+so the tenant policy does not apply to it. No connection variable may set `user`,
+`host`, or `port` in its query string, because `pg` would use those instead of the
+parts that NAP checks.
 
 ### Choosing the local server
 
@@ -233,7 +235,7 @@ nothing to do takes no locks on the tables.
 | -------------------------------- | ----------------------------------------------------------------------------- |
 | Every table except `events`      | Grant `nap_app` select, insert, update, and delete                            |
 | `events`                         | Grant `nap_app` select and insert                                             |
-| Every table                      | Revoke any other table privilege from `nap_app` and `PUBLIC`                  |
+| Every table                      | Revoke any other table or column privilege from `nap_app` and `PUBLIC`        |
 | Every table on a shard           | Stop if `tenant_id uuid NOT NULL` is missing; enable RLS and add the policy   |
 | Every table on a shard           | Stop if the policy differs from NAP's or the table has another policy         |
 | Tables with either trigger       | Stop if the trigger is disabled or differs from NAP's                         |

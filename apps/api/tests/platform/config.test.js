@@ -63,16 +63,26 @@ describe('readAppConfig', () => {
   it.each([
     ['nap_owner on the platform', 'NAP_PLATFORM_DATABASE_URL', OWNER_1],
     ['nap_owner on a shard', 'NAP_SHARD_1_DATABASE_URL', OWNER_2],
-    [
-      'a login in the query string',
-      'NAP_SHARD_1_DATABASE_URL',
-      `${URL_2}?user=nap_owner`,
-    ],
   ])('refuses %s under an API variable', (_case, name, value) => {
     expect(messageFrom(() => readAppConfig({ ...env, [name]: value }))).toBe(
       `${name} must log in as nap_app`
     );
   });
+
+  it.each(['user=nap_owner', 'host=db.example.com', 'port=5999'])(
+    'refuses %s in the query string',
+    query => {
+      const message = messageFrom(() =>
+        readAppConfig({
+          ...env,
+          NAP_SHARD_1_DATABASE_URL: `${URL_2}?${query}`,
+        })
+      );
+      expect(message).toBe(
+        'NAP_SHARD_1_DATABASE_URL must not set user, host, or port in its query string'
+      );
+    }
+  );
 
   it.each([
     'hunter2',

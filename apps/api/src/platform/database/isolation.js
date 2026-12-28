@@ -74,6 +74,8 @@ const TABLES = `
          ARRAY(SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE',
                  'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) p
                WHERE has_table_privilege('nap_app', c.oid, p)) AS privileges,
+         ARRAY(SELECT p FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) p
+               WHERE has_any_column_privilege('nap_app', c.oid, p)) AS column_privileges,
          ARRAY(SELECT polname = 'tenant_isolation' AND polpermissive
                       AND polcmd = '*' AND polroles = '{0}'
                       AND pg_get_expr(polqual, polrelid) IS NOT DISTINCT FROM $1
@@ -144,8 +146,10 @@ export async function isolateTables(tx, scope) {
         `GRANT ${missing.join(', ')} ON public.$1:name TO nap_app`,
         [name]
       );
-    // nap_app also holds whatever PUBLIC does.
-    const extra = table.privileges.filter(p => !wanted.includes(p));
+    // nap_app also holds whatever PUBLIC does. Revoking a privilege on a table
+    // also revokes it on each column.
+    const held = new Set([...table.privileges, ...table.column_privileges]);
+    const extra = [...held].filter(p => !wanted.includes(p));
     if (extra.length)
       await tx.none(
         `REVOKE ${extra.join(', ')} ON public.$1:name FROM nap_app, PUBLIC`,
