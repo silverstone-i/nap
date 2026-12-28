@@ -3,18 +3,42 @@
 Review these proposals when [designing each slice](../CLAUDE.md#every-slice).
 They remain open until the maintainer approves the slice's page.
 
-## Slice 1 · Databases, migrations, and isolation
+## Slice 3 · Reference data and bootstrap
 
-- Decide whether to drop test databases after each run or keep them for inspection.
-- Run the event trigger with the privileges of the role making the change.
-- Identify a completed step by `(operation_id, step_name)` on the platform
-  and `(tenant_id, operation_id, step_name)` on a shard. Step names are unique
-  within an operation.
-- Create `nap_owner` and `nap_app` once per PostgreSQL cluster, with separate
-  credentials per cluster. Check both roles before migrating each database
-  and grant privileges in that database.
+A platform row that names no tenant, such as a login, gives its event Napsoft's
+tenant. Have the event trigger look it up from the directory's `is_napsoft` row.
+Bootstrap must then insert the Napsoft tenant before its first login.
 
 ## Slice 8 · Deployment
+
+### Migrations
+
+- Freeze each module's first migration at the first release. It builds tables
+  from the current schema objects, so a later migration that adds a column would
+  fail on a new database, where the column already exists.
+- Run `db:migrate` outside the web service's environment. The API refuses to
+  start with `nap_owner` variables.
+
+### Roles
+
+Render does not allow a superuser. Its default user runs this once per server,
+with one `CREATE DATABASE` for each database:
+
+```sql
+CREATE ROLE nap_owner LOGIN PASSWORD '…';
+CREATE ROLE nap_app LOGIN PASSWORD '…';
+GRANT nap_owner TO CURRENT_USER;
+CREATE DATABASE nap_platform OWNER nap_owner;
+```
+
+Without the `GRANT`, PostgreSQL refuses to make `nap_owner` the database's owner.
+This worked on a local PostgreSQL 19.0 server with an admin role that had only
+`CREATEDB` and `CREATEROLE`. Render does not document whether its default user has
+`CREATEROLE`, so check on a real instance first:
+
+```sql
+SELECT rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = current_user;
+```
 
 ### Recovery
 
@@ -57,6 +81,12 @@ the platform for retries.
   details only for the requested page.
 - Use the same approach for client lists where needed.
 - Measure performance before proposing a cache, replica, or other infrastructure.
+
+## Slice 38 · Reporting
+
+Create reporting views with `security_invoker`. An ordinary view runs as
+`nap_owner` and showed one tenant's rows to another in a test. The isolation step
+should refuse one.
 
 ## Slice 41 · Support
 

@@ -125,10 +125,10 @@ the person or organization each stands for from that tenant's shard.
 
 NAP uses two PostgreSQL roles.
 
-| Role        | Used by             | May                                                             |
-| ----------- | ------------------- | --------------------------------------------------------------- |
-| `nap_owner` | The migrate command | Own the tables, change the schema, define policies and triggers |
-| `nap_app`   | The API             | Read and change rows                                            |
+| Role        | Used by             | May                                                                           |
+| ----------- | ------------------- | ----------------------------------------------------------------------------- |
+| `nap_owner` | The migrate command | Own the databases and tables, change the schema, define policies and triggers |
+| `nap_app`   | The API             | Read and change rows                                                          |
 
 `nap_app` owns nothing and has `NOBYPASSRLS`, so a fault in request handling
 cannot drop a table, alter a policy, or read past one. The web process never
@@ -286,6 +286,7 @@ apps/api/src/
     routes.js
   application/       work that spans modules
   platform/          database, sessions, authorization, HTTP
+  lib/               constants and plain functions any API code can import
   scripts/           operator commands
 apps/api/tests/      mirrors apps/api/src/
 apps/web/src/
@@ -459,12 +460,15 @@ shard. Use measured load and recovery time to decide when to add a shard.
   `nap_owner`. Each database records what it has applied, so running the command
   again finishes a run that stopped partway.
 - `pg-schemata` records a hash of each applied migration and refuses to run if
-  one has changed. Until the first release, a module's first migration is
+  one has changed. The hash misses an edit to a table's schema object, so NAP
+  puts a hash of those objects in the migration's description, which it covers.
+  Until the first release, a module's first migration is
   edited in place, so `npm run db:reset` drops and recreates the development
-  and test databases, platform and shards, instead of migrating forward.
+  databases, platform and shards, instead of migrating forward. The tests
+  create and drop their own databases.
 
-**The isolation step.** After a database's migrations, the same command runs one
-step in `platform/` over every table in it except `pg-schemata`'s migration
+**The isolation step.** After a database's migrations, and in the same
+transaction, the command runs one step in `platform/` over every table in it except `pg-schemata`'s migration
 tracking, which only `nap_owner` uses. It:
 
 1. Grants `nap_app` the right to read and change rows, and nothing more. On
@@ -487,6 +491,8 @@ posted-record rule.
 - Every database has an `events` table, written by one trigger function.
 - On a shard, `events` is tenant-owned, so the API reads and writes only the
   current tenant's events.
+- The trigger function runs with the rights of the role making the change, so a
+  shard's policy also covers the event.
 - An event takes the tenant named on the changed row. On the platform, a row
   that names none, such as a login, gives its event Napsoft's tenant.
 - The actor, the request ID, and the support session, if any, come from

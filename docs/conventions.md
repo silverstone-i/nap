@@ -114,23 +114,16 @@ archived. Keep the parts that apply to your table, and add its own columns
 after `revision`.
 
 ```js
+import { auditFields, id, tenantId } from '../../../lib/columns.js';
+
 export const partyAddressesSchema = {
   dbSchema: 'public',
   table: 'party_addresses',
-  hasAuditFields: {
-    enabled: true,
-    userFields: { type: 'uuid', nullable: true, default: null },
-  },
+  hasAuditFields: auditFields,
   softDelete: true,
   columns: [
-    {
-      name: 'id',
-      type: 'uuid',
-      default: 'uuidv7()',
-      notNull: true,
-      immutable: true,
-    },
-    { name: 'tenant_id', type: 'uuid', notNull: true, immutable: true },
+    id,
+    tenantId,
     { name: 'party_id', type: 'uuid', notNull: true, immutable: true },
     { name: 'revision', type: 'integer', default: '1', notNull: true },
     // The table's own columns follow.
@@ -342,20 +335,17 @@ Playwright's own runner; its files live in `apps/web/tests/` and end in
 
 ### Database tests
 
-Use the [local PostgreSQL server](../README.md#postgresql) or a throwaway
-PostgreSQL 19 service in CI. Set `NAP_TEST_DATABASE_URL` to a superuser
-connection for creating roles and databases. For the default local port, use
+Use a local PostgreSQL 19 server, either Docker or one you already run, or a
+throwaway PostgreSQL 19 service in CI. Set `NAP_TEST_DATABASE_URL` to a superuser
+connection for creating roles and databases. The
+[README](../README.md#postgresql) gives the URL for each kind of server.
 
-```sh
-export NAP_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
-```
+Each test file starts with new databases that have NAP's tables and no rows. A
+file that passes drops them. A file that fails keeps them for inspection until it
+runs again. Tests spanning tenants use one platform database and two shards.
 
-If you set `NAP_PG_PORT`, use that port in the URL.
-
-Each test file creates fresh databases. Tests spanning tenants use one
-platform database and two shards. Each developer keeps a separate platform
-database and two development shards in the same container. Give them distinct
-names from the test databases.
+Each developer keeps a separate platform database and two development shards on
+the same server. Give them distinct names from the test databases.
 
 ### Generated module tests
 
@@ -383,7 +373,7 @@ Generate these checks from module declarations.
   only through a pull request that passes the `checks` job. Delete the
   branch after merging.
 - **Checks.** `npm run lint`, `npm run format:check`, `npm test`,
-  `npm run licenses`, and `npm run build` once it exists. CI runs the same
+  `npm run licenses`, and `npm run build`. CI runs the same
   ones.
 - **Sign-off.** Every commit needs a `Signed-off-by` line, which asserts the
   Developer Certificate of Origin (DCO): that you have the right to submit the

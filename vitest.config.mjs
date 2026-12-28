@@ -5,14 +5,20 @@
 
 import { defineConfig } from 'vitest/config';
 
+// Each workspace with tests has its own Vitest configuration.
 export default defineConfig({
   test: {
-    environment: 'node',
-    include: [
-      'scripts/tests/**/*.test.mjs',
-      'apps/*/tests/**/*.test.js',
-      'packages/*/tests/**/*.test.js',
+    projects: [
+      'apps/*/vitest.config.mjs',
+      'packages/*/vitest.config.mjs',
+      {
+        test: {
+          name: 'scripts',
+          environment: 'node',
+          include: ['scripts/tests/**/*.test.mjs'],
+          testTimeout: 30000,
+        },
+      },
     ],
-    testTimeout: 30000,
   },
 });

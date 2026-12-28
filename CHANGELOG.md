@@ -18,6 +18,14 @@ Entries accumulate under `## [Unreleased]`.
   sign-off enforcement, and pull request checks.
 - Moved open proposals to `docs/deferred-decisions.md` for review during
   slice design. `docs/progress.md` tracks the build order and next task.
+- Added `npm run db:reset` and `npm run db:migrate`, which create and migrate the
+  platform database and the shards. Row-level security keeps each tenant's rows
+  apart, and triggers record every change and protect posted records. See
+  `docs/workflows/databases.md`.
+- Development and tests can use Docker or a PostgreSQL 19 server you already
+  run. Copy `.env.example` and `.env.migrate.example` to choose one.
+- `npm test` now needs PostgreSQL 19 and `NAP_TEST_DATABASE_URL`. Pull request
+  checks run against PostgreSQL 19 and run `npm run build`.
 
 ### Changed
 

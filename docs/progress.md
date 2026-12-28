@@ -2,15 +2,9 @@
 
 ## Next
 
-Write `docs/workflows/databases.md` for slice 1 and stop for approval.
-Cover the following topics.
-
-- Workspace setup and the [slice 1 tooling](#tooling-by-slice).
-- The platform database and two shards, their development names, and
-  connection variables.
-- PostgreSQL roles, connection handles, and how requests select a handle.
-- Migration, reset, isolation, and completed-step tracking.
-- Database tests and cleanup.
+Review the code for slice 1 against
+[Databases, migrations, and isolation](workflows/databases.md). Once it is
+merged, write the page for slice 2, the module framework, and stop for approval.
 
 ## Slices
 
@@ -18,7 +12,7 @@ Work on one slice at a time, in this order.
 
 | #   | Slice                                                      | Status      |
 | --- | ---------------------------------------------------------- | ----------- |
-| 1   | Databases, migrations, and isolation                       | Not started |
+| 1   | Databases, migrations, and isolation                       | In review   |
 | 2   | Module framework                                           | Not started |
 | 3   | Reference data and bootstrap                               | Not started |
 | 4   | Sign-in and sessions                                       | Not started |
@@ -76,9 +70,6 @@ Work on one slice at a time, in this order.
 
 ## Tooling by slice
 
-- Slice 1 (`apps/api`) adds npm workspaces, per-workspace tests, the build
-  script, a CI build step, and a temporary PostgreSQL service for CI database
-  tests.
 - The slice that creates `apps/web` adds React lint rules and restricts
   table library imports to `ui/` with ESLint's `no-restricted-imports`.
 
@@ -86,12 +77,17 @@ Work on one slice at a time, in this order.
 
 - A denied write on a route that writes to several databases is recorded on
   the platform. See [Event log](architecture.md#event-log).
+- Test database names repeat between runs, so only one test run at a time can use
+  a server.
+- `npm run build` does nothing until a workspace has a build script.
 
 ## Checks
 
-Documentation cleanup, 2026-12-26. Clarified the branch rules for pull
-requests and removed duplicate instructions and project history.
+Slice 1 code, 2026-12-27, on PostgreSQL 19.0.
 
-- Lint, formatting, and license checks passed.
-- All 3 tests passed. There is no build script yet.
-- Local documentation links and heading anchors resolved.
+- Lint, formatting, license, and build checks passed.
+- All 79 tests passed, 76 of them for `apps/api`.
+- `db:reset` and `db:migrate` ran on a throwaway server with passwords turned on.
+- Breaking the policy, the sensitive-column filter, the step retry, the schema
+  hash, and the tenant setting on purpose each made tests fail.
+- The CI changes have not run yet.
